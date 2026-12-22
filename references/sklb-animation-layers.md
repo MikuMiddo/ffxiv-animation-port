@@ -46,6 +46,13 @@ python scripts/inspect_sklb_layers.py private/target.sklb --skeleton-xml private
 python scripts/inspect_sklb_layers.py private/target.sklb --skeleton-xml private/target.xml --reference-sklb private/original.sklb --reference-xml private/original.xml --strict-indices --output private/layer-diff.json
 ```
 
+若本机有支持 `toXMLFile` 的可信 XAT，可直接从两份 SKLB 临时导出各自的 XML，避免误用旧文件。只查一份时省略 `--reference-sklb` 及其路径。
+
+```text
+python scripts/inspect_sklb_layers.py private/target.sklb --reference-sklb private/original.sklb --xat "path/to/XATHavokInterop.exe" --strict-indices --output private/layer-diff.json
+```
+
+- `same_payload` 仅比较内层 Havok 区段。若为真而外部 XML 显示不同骨序，先核对 XML 来源和所选骨架对象。层名单可以在相同载荷外独立变化。
 - `membership_changes` 中每根骨的 `null` 表示那一侧没有这根骨，`[]` 表示骨存在但没有登记到任何层。层差异供核查，不自动判错。若层 ID 重复，改为分别检查两份完整报告。
 - `structural_parse_pass` 只表示读出了层结构。`index_range_pass` 在发现非法索引时为 `false`，缺骨数且未见负数时为 `null`。任一侧越界时跳过按名对比，整个 `membership_changes` 为 `null`。
 - 默认读出报告即返回 `0`。批量检查可加 `--strict-indices`，需要配套 XML，任一侧越界仍写报告并返回 `1`。解析失败也返回 `1`，参数错误返回 `2`。

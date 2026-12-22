@@ -2,9 +2,6 @@
 
 from collections import Counter, defaultdict
 import math
-from pathlib import Path
-import subprocess
-import tempfile
 import xml.etree.ElementTree as ET
 
 if __package__:
@@ -128,19 +125,7 @@ def inspect_xml(path, slots, skeleton=None):
                 animations=details, bindings=binding_rows, resolved_slots=resolved,
                 skeleton_xml=skeleton['path'] if skeleton else None,
                 skeleton_id=skeleton.get('skeleton_id') if skeleton else None,
+                skeleton_index=skeleton.get('skeleton_index') if skeleton else None,
+                skeleton_bones=len(names) if names is not None else None,
                 errors=errors, warnings=warnings,
                 scope='Array references and explicit mappings. Only interleaved transform samples are decoded.')
-
-
-def inspect_payload(executable, payload, slots, skeleton=None):
-    """Convert this exact PAP section in a private temporary directory."""
-    exe = Path(executable).resolve(strict=True)
-    with tempfile.TemporaryDirectory() as tmp:
-        hkx = Path(tmp).resolve() / 'payload.hkx'
-        xml = hkx.with_suffix('.xml')
-        hkx.write_bytes(payload)
-        result = subprocess.run([str(exe), 'toXMLFile', str(hkx), str(xml)],
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=180)
-        if result.returncode or not xml.is_file():
-            raise ValueError(f'XAT toXMLFile failed (exit {result.returncode}), no verified readback')
-        return inspect_xml(xml, slots, skeleton)

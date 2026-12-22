@@ -7,16 +7,19 @@ import json
 import math
 from pathlib import Path
 import struct
-import subprocess
 import sys
 import xml.etree.ElementTree as ET
 
 if __package__:
     from . import havok_animation
     from .compare_havok_skeletons import read_skeleton
+    from .inspect_sklb_layers import embedded_skeleton
+    from .xat_xml import converted_xml, protect_inputs
 else:
     import havok_animation
     from compare_havok_skeletons import read_skeleton
+    from inspect_sklb_layers import embedded_skeleton
+    from xat_xml import converted_xml, protect_inputs
 
 
 HEADER = struct.Struct('<4sIhhBBiii')
@@ -167,7 +170,8 @@ def inspect(path, *, xat=None, havok_xml=None, skeleton=None):
                   prefix_sha256=digest(data[:timeline]), havok_section_sha256=digest(data[havok:timeline]),
                   scope='Info and embedded TMLB links. Event execution and playback unverified.')
     if xat:
-        payload = havok_animation.inspect_payload(xat, data[havok:timeline], slots, skeleton)
+        with converted_xml(xat, data[havok:timeline]) as xml:
+            payload = havok_animation.inspect_xml(xml, slots, skeleton)
         report['havok'] = dict(payload, source='XAT readback of this PAP')
     elif havok_xml:
         payload = havok_animation.inspect_xml(havok_xml, slots, skeleton)
@@ -214,24 +218,30 @@ def main():
     source = parser.add_mutually_exclusive_group()
     source.add_argument('--xat', type=Path, help='Trusted XATHavokInterop executable for direct payload readback')
     source.add_argument('--havok-xml', type=Path, help='Existing XAT animation XML for the candidate PAP')
-    parser.add_argument('--skeleton-xml', type=Path, help='XAT XML of the matching target skeleton')
+    target = parser.add_mutually_exclusive_group()
+    target.add_argument('--skeleton-xml', type=Path, help='XAT XML of the matching target skeleton')
+    target.add_argument('--sklb', type=Path, help='Read the target skeleton with --xat')
     parser.add_argument('--skeleton-index', type=int, help='Zero-based skeleton object index in the skeleton XML')
     parser.add_argument('--output', type=Path, help='Save full JSON, including event IDs and reference lists')
     args = parser.parse_args()
-    if args.skeleton_index is not None and not args.skeleton_xml:
-        parser.error('--skeleton-index requires --skeleton-xml')
+    if args.skeleton_index is not None and not (args.skeleton_xml or args.sklb):
+        parser.error('--skeleton-index requires --skeleton-xml or --sklb')
+    if args.sklb and not args.xat:
+        parser.error('--sklb requires --xat')
     if args.skeleton_xml and not (args.xat or args.havok_xml):
         parser.error('--skeleton-xml requires --xat or --havok-xml')
     try:
+        protect_inputs(args.output, args.pap, args.reference, args.xat, args.havok_xml, args.skeleton_xml, args.sklb)
         skeleton = read_skeleton(args.skeleton_xml, args.skeleton_index) if args.skeleton_xml else None
+        if args.sklb:
+            skeleton = embedded_skeleton(args.sklb.read_bytes(), args.xat, args.skeleton_index)
         report = inspect(args.pap, xat=args.xat, havok_xml=args.havok_xml, skeleton=skeleton)
         payload = report['havok']
+        if args.sklb:
+            payload.update(sklb=args.sklb.name, skeleton_payload_sha256=skeleton['havok_payload_sha256'])
         if args.reference:
             report['comparison'] = changes(inspect(args.reference), report)
         if args.output:
-            for path in (args.pap, args.reference, args.xat, args.havok_xml, args.skeleton_xml):
-                if path and args.output.exists() and args.output.samefile(path):
-                    raise ValueError('Report must not overwrite an input')
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False), encoding='utf-8')
             for slot in report['slots']:
@@ -244,8 +254,6 @@ def main():
             report['report'] = args.output.name
         print(json.dumps(report, indent=2, allow_nan=False))
         return 1 if payload and payload['errors'] else 0
-    except subprocess.TimeoutExpired:
-        print('ERROR: XAT readback timed out.', file=sys.stderr)
     except OSError as error:
         filename = Path(error.filename).name if error.filename else 'input file'
         print(f'ERROR: Could not read or write {filename} ({type(error).__name__}).', file=sys.stderr)

@@ -15,12 +15,13 @@ import xml.etree.ElementTree as ET
 
 if __package__:
     from .compare_havok_skeletons import read_skeleton
+    from .xat_xml import converted_xml, protect_inputs
 else:
     from compare_havok_skeletons import read_skeleton
+    from xat_xml import converted_xml, protect_inputs
 
 
-def inspect(path, skeleton=None):
-    data = Path(path).read_bytes()
+def sklb_header(data):
     if len(data) < 16 or data[:4] != b'blks':
         raise ValueError('Not a supported SKLB (expected on-disk magic blks)')
     version1, version2 = struct.unpack_from('<HH', data, 4)
@@ -36,6 +37,23 @@ def inspect(path, skeleton=None):
         raise ValueError(f'Unsupported SKLB Version2 0x{version2:04x}')
     if not 12 <= layer_offset < havok_offset < len(data):
         raise ValueError('Layer/Havok offset outside valid file bounds')
+    return version1, version2, header_size, layer_offset, havok_offset
+
+
+def embedded_skeleton(data, xat, index=None):
+    offset = sklb_header(data)[-1]
+    with converted_xml(xat, data[offset:]) as xml:
+        result = read_skeleton(xml, index)
+    result['path'] = None  # the temporary XML is no longer present
+    result['havok_payload_sha256'] = hashlib.sha256(data[offset:]).hexdigest()
+    return result
+
+
+def inspect(path, skeleton=None, *, xat=None, skeleton_index=None):
+    data = Path(path).read_bytes()
+    version1, version2, header_size, layer_offset, havok_offset = sklb_header(data)
+    if xat:
+        skeleton = embedded_skeleton(data, xat, skeleton_index)
 
     def unpack(fmt, at, end=havok_offset):
         size = struct.calcsize(fmt)
@@ -97,6 +115,7 @@ def inspect(path, skeleton=None):
     if names is not None:
         missing = sorted(set(range(len(names))) - assigned)
         report.update(skeleton_xml=skeleton['path'], skeleton_bones=len(names),
+                      skeleton_source='SKLB readback' if xat else 'External XML, correspondence unverified',
                       skeleton_index=skeleton.get('skeleton_index'), skeleton_id=skeleton.get('skeleton_id'),
                       selection=skeleton.get('selection'),
                       unassigned_indices=missing, unassigned_names=[names[i] for i in missing])
@@ -125,7 +144,9 @@ def compare_memberships(reference, candidate):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sklb', type=Path)
-    parser.add_argument('--skeleton-xml', type=Path)
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--skeleton-xml', type=Path)
+    source.add_argument('--xat', type=Path, help='Trusted XATHavokInterop executable to read each SKLB directly')
     parser.add_argument('--skeleton-index', type=int, help='Zero-based XML skeleton object index')
     parser.add_argument('--strict-indices', action='store_true',
                         help='Exit 1 if a member index is outside the selected skeleton')
@@ -134,22 +155,22 @@ def main():
     parser.add_argument('--reference-index', type=int, help='XML skeleton object index in the reference')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    if (args.skeleton_index is not None or args.strict_indices) and not args.skeleton_xml:
-        parser.error('--skeleton-index and --strict-indices require --skeleton-xml')
+    if (args.skeleton_index is not None or args.strict_indices) and not (args.skeleton_xml or args.xat):
+        parser.error('--skeleton-index and --strict-indices require --skeleton-xml or --xat')
+    if args.reference_xml and args.xat:
+        parser.error('--xat reads both SKLB files directly, omit --reference-xml')
     if args.reference_sklb or args.reference_xml or args.reference_index is not None:
-        if not (args.reference_sklb and args.reference_xml and args.skeleton_xml):
-            parser.error('comparison requires --skeleton-xml, --reference-sklb and --reference-xml')
+        if not args.reference_sklb or not (args.xat or (args.skeleton_xml and args.reference_xml)):
+            parser.error('comparison requires --reference-sklb plus --xat or both skeleton XML files')
     try:
-        inputs = {p.resolve() for p in (args.sklb, args.skeleton_xml, args.reference_sklb,
-                                        args.reference_xml) if p}
-        if args.output and args.output.resolve() in inputs:
-            raise ValueError('Report must not overwrite an input')
+        protect_inputs(args.output, args.sklb, args.skeleton_xml, args.reference_sklb, args.reference_xml, args.xat)
         skeleton = read_skeleton(args.skeleton_xml, args.skeleton_index) if args.skeleton_xml else None
-        report = inspect(args.sklb, skeleton)
+        report = inspect(args.sklb, skeleton, xat=args.xat, skeleton_index=args.skeleton_index)
         if args.reference_sklb:
-            original = read_skeleton(args.reference_xml, args.reference_index)
-            reference = inspect(args.reference_sklb, original)
+            original = read_skeleton(args.reference_xml, args.reference_index) if args.reference_xml else None
+            reference = inspect(args.reference_sklb, original, xat=args.xat, skeleton_index=args.reference_index)
             report['reference'] = reference
+            report['same_payload'] = report['havok_payload_sha256'] == reference['havok_payload_sha256']
             if reference['index_range_pass'] and report['index_range_pass']:
                 report['membership_changes'] = compare_memberships(reference, report)
             else:
@@ -164,8 +185,8 @@ def main():
                                   min_index=min(layer['bone_indices'], default=None),
                                   max_index=max(layer['bone_indices'], default=None),
                                   duplicate_indices=layer['duplicate_indices']) for layer in report['layers']]
-        if skeleton:
-            summary.update(skeleton_bones=report['skeleton_bones'],
+        if 'skeleton_bones' in report:
+            summary.update(skeleton_bones=report['skeleton_bones'], skeleton_source=report['skeleton_source'],
                            skeleton_index=report['skeleton_index'], skeleton_id=report['skeleton_id'],
                            selection=report['selection'],
                            unassigned_count=len(report['unassigned_indices']),
@@ -173,7 +194,7 @@ def main():
                            out_of_range_indices=report['invalid_indices'])
         if args.reference_sklb:
             changes = report['membership_changes']
-            summary.update(reference_invalid_indices=reference['invalid_indices'],
+            summary.update(same_payload=report['same_payload'], reference_invalid_indices=reference['invalid_indices'],
                            membership_change_count=len(changes) if changes is not None else None,
                            membership_change_examples=changes[:20] if changes is not None else None)
         if args.output:

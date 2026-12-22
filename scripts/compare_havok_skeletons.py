@@ -8,6 +8,11 @@ import struct
 import sys
 import xml.etree.ElementTree as ET
 
+if __package__:
+    from .xat_xml import protect_inputs
+else:
+    from xat_xml import protect_inputs
+
 
 def member(element, name):
     result = next((x for x in element if x.get("name") == name), None)
@@ -181,13 +186,14 @@ def main():
                          read_skeleton(args.candidate, args.candidate_index),
                          args.allow_extra, args.tolerance)
         if args.output:
-            if args.output.resolve() in {Path(args.reference).resolve(), Path(args.candidate).resolve()}:
-                raise ValueError("Output must not overwrite either input")
+            protect_inputs(args.output, args.reference, args.candidate)
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps({k: report[k] for k in ("pass", "skeletons", "name_order_pass", "hierarchy_pass",
-                         "reference_pose_pass", "max_abs_errors", "missing_bones", "added_bones")},
-                         ensure_ascii=True, indent=2))
+        summary = {k: report[k] for k in ("pass", "skeletons", "name_order_pass", "hierarchy_pass",
+                   "reference_pose_pass", "max_abs_errors", "missing_bones", "added_bones")}
+        summary.update(index_change_count=len(report['index_changes']),
+                       index_change_examples=report['index_changes'][:20])
+        print(json.dumps(summary, ensure_ascii=True, indent=2))
         return 0 if report["pass"] else 1
     except OSError as error:
         filename = Path(error.filename).name if error.filename else "input file"

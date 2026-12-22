@@ -34,12 +34,13 @@
 从 skill 根目录运行。只有显式传入受信任的 `XATHavokInterop` 可执行文件，脚本才会在临时目录对当前 PAP 的 Havok 区段调用 `toXMLFile`。先确认所用版本支持该命令。已有 XML 时可把 `--xat` 和路径换成 `--havok-xml private/animation.xml`，并自行核对来源。
 
 ```text
-python scripts/inspect_pap.py private/edited.pap --reference private/original.pap --xat "path/to/XATHavokInterop.exe" --skeleton-xml private/target.xml --output private/readback.json
+python scripts/inspect_pap.py private/edited.pap --reference private/original.pap --xat "path/to/XATHavokInterop.exe" --sklb private/target.sklb --output private/readback.json
 ```
 
+- `--sklb` 配合 `--xat` 从实际 SKLB 回读骨架，记录载荷指纹。已有骨架 XML 时把 `--sklb private/target.sklb` 换成 `--skeleton-xml private/target.xml`。另查 [SKLB 外层分层](sklb-animation-layers.md)时可用同一指纹核对来源。
 - `--reference` 比较外层布局和时间轴。载荷检查只针对第一个 PAP，需要原版绑定作基准时对原版另跑一次。未提供 `--xat` 或 `--havok-xml` 时，`havok` 为 `null`。
 - 按 `havok.resolved_slots` 查看每个槽的 HavokIndex、实际动画对象 ID 和引用它的绑定下标。数组按容器的引用顺序读取。重复引用、绑定顺序不同或缺少显式映射时先对照原版，不把 XML 文件内的对象顺序当槽号。检查 `errors` 和 `warnings`。
-- `--skeleton-xml` 需对应当前动作的目标，必要时按[骨架选择规则](handoff.md#xat-转换后的骨架比对)指定对象。提供后才检查骨号上界并列出骨名。未提供时仍能排查负索引和轨道数不符。浮点轨道只核对显式映射长度和负数，槽上界需另查目标。
+- 目标骨架需对应当前动作，必要时按[骨架选择规则](handoff.md#xat-转换后的骨架比对)指定对象。提供后才检查骨号上界并列出骨名。未提供时仍能排查负索引和轨道数不符。浮点轨道只核对显式映射长度和负数，槽上界需另查目标。
 - `animations` 中只有 `transform_samples_checked=true` 的未压缩交错轨道做了逐样本有限性和零四元数检查。查看帧数、最大四元数模长偏差与零缩放计数，结合模型判断风险。压缩轨道需要对应解码器另验。报告不判断静置基、采样保真度或游戏效果。
 - 返回 `1` 表示已写出绑定／索引错误报告，`2` 表示读取、转换或参数失败。返回 `0` 时仍核对警告、未检查项及本次计划变更。
 
