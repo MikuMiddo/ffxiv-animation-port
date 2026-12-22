@@ -1,6 +1,6 @@
 ---
 name: ffxiv-animation-port
-description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) characters, creatures, weapons and accessories. Use for emote and pose refinement, secondary motion, staged model handoff, multi-target PAP/SKLB authoring, and diagnosis of missing events, binding errors or playback crashes.
+description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) characters, creatures, weapons and accessories. Use for emote and pose refinement, secondary motion, staged model handoff, multi-target PAP/SKLB authoring, and diagnosis of missing events, binding errors, playback crashes or Penumbra PMP animation conflicts.
 ---
 
 # FF14 通用动画移植
@@ -24,7 +24,8 @@ description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) charac
 | 制作／修改完整 PAP，保留声音、表情、脚步或延长动作 | [PAP 组装](references/pap-authoring.md)与[原生事件和时间](references/events-and-timing.md) |
 | 身体动作正常，声音、表情或特效消失 | [逐槽对比时间轴](references/events-and-timing.md#逐槽对比时间轴)，再检查事件引用的外部资源与实际播放状态 |
 | 入场被截、循环跳动、第二轮丢表情或眼球偏移 | [入场、循环与面部叠加](references/emote-transitions.md)，核对实际过渡、播放窗口和叠加后的姿态 |
-| 同一动作适配多个种族、体型、性别或骨架；补齐工作区 | [多目标复用与交付](references/multi-target-and-delivery.md) |
+| 同一动作适配多个体型或骨架，换体型后缩小，补齐工作区 | [多目标复用与交付](references/multi-target-and-delivery.md)，比例异常先查[实际路径和骨长](references/multi-target-and-delivery.md#换体型后四肢缩短或整体变小) |
+| Penumbra 动作包里两个开关只能生效一个 | 查[PMP 选项覆盖](references/multi-target-and-delivery.md#pmp-选项相互覆盖)和各选项引用的包内文件 |
 | PAP 导入／替换后崩溃 | [索引与容器检查](references/pap-authoring.md#动作复用与索引越界崩溃)；先查实际应用文件与原版布局 |
 | 工具预览全动、游戏只有部分骨链动 | [SKLB 动画层](references/sklb-animation-layers.md)；同时查 PAP 绑定和外层 `hpla` |
 | Blender 正常、游戏散开，涉及非等比缩放 | [运行时缩放／剪切](references/runtime-scale-shear.md)；以实际蒙皮和目标合成为证据 |
@@ -66,6 +67,7 @@ description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) charac
 - `scripts/compare_havok_skeletons.py`：XAT tag XML 的骨名、索引、父级及参考 T/Q/S；不验证蒙皮。
 - `scripts/inspect_sklb_layers.py`：SKLB 外层 `hpla` 与实际骨号覆盖；不替代目标动画层语义。
 - `scripts/inspect_pap.py` 可逐槽[比较事件引用](references/events-and-timing.md#逐槽对比时间轴)，配合 XAT [回读实际载荷](references/pap-authoring.md#回读实际载荷)，核对索引、绑定和未压缩采样。
+- `scripts/inspect_pmp.py` 可列出 PMP 内缺失的文件，以及能同时选中却替换同一路径的选项。
 
 用法与限制见[交接](references/handoff.md)和[动画层](references/sklb-animation-layers.md)。工具缺失时保留输入并完成可执行的部分，不把普通转换扩成无关环境改造。
 

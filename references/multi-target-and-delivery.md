@@ -59,6 +59,21 @@ q_target_animated_local = normalize(B * delta * inverse(B) * q_target_rest_local
 
 提交前核对当前稿指纹未变，变化则基于新稿重做目标编辑；保留可回退副本。验证 ZIP CRC、重复名称、资源映射、目标路径唯一且覆盖所需集合、未请求资产字节不变。只在需要同步旁边 Source 文件时单独保护并确认其来源，不让旧 sidecar 回灌覆盖工作区。
 
+## PMP 选项相互覆盖
+
+只在任务涉及 Penumbra 包时使用。先确认当前插件实际读取的格式。以下工具检查 ZIP 格式 PMP 根目录 `meta.json` 内的 `DefaultData.Files` 和 `Groups[].Options[].Files`。它只读清单和归档目录，不提取文件，也不安装模组。采用独立 `default_mod.json` 或 `group_*.json` 的旧包，按对应版本的读写器检查。
+
+```text
+python scripts/inspect_pmp.py private/edited.pmp --output private/pmp.json
+```
+
+1. 先查 `missing_files` 和 `unchecked_groups`。确认默认文件、组名、选项和实际归档成员相符。`Single` 的 `DefaultSettings` 按从 0 开始的选项下标读，`Multi` 按位掩码读。比如数值 3 在前者选第四项，在后者勾选前两项。
+2. 看 `overlaps` 中能同时选中、指向同一游戏路径却提供不同包内文件的选项对。`active_by_default` 表示两者按包内默认设置会同时选中。脚本按游戏路径忽略大小写和斜杠差异，排除同一单选组内的互斥项。默认文件单列为 `default_files`，正常的选项覆盖默认值不计冲突。
+3. 例如表情开关和耳部动作都替换同一个 loop PAP，两个文件不会自动合成。若要支持四种组合，可在同一单选组提供四份已合成的变体。音乐若仅替换独立 SCD，可单独设组。若音乐还要改 PAP 中的声音命令，也要纳入组合验证。
+4. 对有意的优先级覆盖，按实际版本的组优先级和玩家当前选择核对最终文件。逐个检查受影响组合的身体槽、表情库、声音与特效依赖。检查器不判断谁最终胜出，也不处理 FileSwaps、Manipulations、外部包冲突、资源内容或 ZIP 全包校验。
+
+缺文件或存在未检查的组类型时返回 `1`。默认仅列出潜在覆盖，添加 `--strict-overlaps` 时潜在覆盖也返回 `1`。格式不支持、默认值越界或读取失败返回 `2`。
+
 ## 交付记录
 
 为每个目标记录文件、原生模板、骨架和碰撞模型指纹，以及替换路径、复用来源、是否重新解算、局部修正范围、采样与事件策略和验证范围。收到新证据时，按对应产物和检查范围更新当前结论。
