@@ -1,6 +1,6 @@
 ---
 name: ffxiv-animation-port
-description: Retarget skeletal animation from FBX, Unity/VRC or other supported sources to FFXIV characters, creatures, weapons and accessories. Refine motion, bake secondary motion, adapt multiple target skeletons, and author or repair matching PAP/SKLB files while preserving native events. Also supports staged model handoff and animation import, playback or crash diagnosis.
+description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) characters, creatures, weapons and accessories. Use for emote and pose refinement, secondary motion, staged model handoff, multi-target PAP/SKLB authoring, and diagnosis of missing events, binding errors or playback crashes.
 ---
 
 # FF14 通用动画移植
@@ -18,6 +18,7 @@ description: Retarget skeletal animation from FBX, Unity/VRC or other supported 
 | 仅有源工程，需要准备可编辑蒙皮模型 | [模型准备](references/model-preparation.md)；先判断源模型是否已可用 |
 | 用户已完成 Blender 模型编辑，或交来最终文件 | [交接](references/handoff.md)与[骨架／XAT](references/skeleton-xat.md)；用户选择当前场景时检查含未保存编辑的真实场景 |
 | 已有动作和目标骨架，直接移植 | [重定向与空间](references/animation-retargeting.md)；无需先经过模型编辑阶段 |
+| MMD 舞蹈、VMD／PMX、Unity Humanoid 或 VRChat 的手势、待机和叠加层 | [源动作求值](references/source-evaluation.md)，先分清动作、表情、相机与实际控制器状态 |
 | 人体／类人动作、手势、脚底接触或关键姿势精修 | 加读[人体与动作精修](references/humanoid-retargeting.md) |
 | 裙摆、尾巴、头发、链条等需要离线解算并烘焙 | [二级运动与碰撞](references/secondary-motion.md)；先定主动作和最终时长 |
 | 制作／修改完整 PAP，保留声音、表情、脚步或延长动作 | [PAP 组装](references/pap-authoring.md)与[原生事件和时间](references/events-and-timing.md) |
@@ -60,6 +61,7 @@ description: Retarget skeletal animation from FBX, Unity/VRC or other supported 
 使用可用的源格式求值器、Blender CLI/MCP、XAT 和资源解析器；先查版本和参数，不固定本机安装路径或猜测转换命令。现有只读工具：
 
 - `scripts/inspect_fbx_raw.py`：原始 FBX 元数据、节点属性、绑定和动画通道清单；不是姿态求值器。
+- `scripts/inspect_vmd.py` 可[盘点 VMD 的各类轨道](references/source-evaluation.md#mmd-动作和相机分开盘点)，列出时间范围、形态键权重和 IK 开关。
 - `scripts/compare_havok_skeletons.py`：XAT tag XML 的骨名、索引、父级及参考 T/Q/S；不验证蒙皮。
 - `scripts/inspect_sklb_layers.py`：SKLB 外层 `hpla` 与实际骨号覆盖；不替代目标动画层语义。
 - `scripts/inspect_pap.py` 可逐槽[比较事件引用](references/events-and-timing.md#逐槽对比时间轴)，配合 XAT [回读实际载荷](references/pap-authoring.md#回读实际载荷)，核对索引、绑定和未压缩采样。

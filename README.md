@@ -2,7 +2,7 @@
 
 **A Codex skill for retargeting and refining skeletal animation for Final Fantasy XIV.**
 
-FF14 Animation Port helps adapt evaluated animation from FBX, Unity/VRC, and other supported sources to FFXIV characters, creatures, weapons, and accessories. It guides the work from source and target inspection through retargeting, native PAP/SKLB authoring, and validation.
+FF14 Animation Port helps adapt evaluated animation from FBX, Unity/VRChat, MMD VMD, and other supported sources to FFXIV characters, creatures, weapons, and accessories. It guides the work from source and target inspection through retargeting, native PAP/SKLB authoring, and validation.
 
 This skill is designed to work from the assets available for the current task. It does not assume a particular project, rig, action, tool version, or target layout.
 
@@ -17,6 +17,7 @@ This skill is designed to work from the assets available for the current task. I
 
 The skill includes focused references and read-only diagnostics for these workflows.
 
+- `scripts/inspect_vmd.py` lists [VMD 0002 tracks](references/source-evaluation.md), morph weights, camera ranges and IK switches. Evaluating the motion still requires a compatible model and evaluator.
 - `scripts/inspect_fbx_raw.py` lists raw FBX metadata, model nodes, skin bindings, and [channels by layer and animation stack](references/handoff.md#原始-fbx-检查脚本). It does not evaluate poses.
 - `scripts/compare_havok_skeletons.py` compares bone names, order, hierarchy, and reference transforms in XAT tag XML.
 - `scripts/inspect_sklb_layers.py` checks SKLB `hpla` layer indices and compares layer membership by bone name.
@@ -65,4 +66,4 @@ Released under the [MIT License](LICENSE).
 
 ## 简介
 
-这是一个用于 FFXIV 骨骼动画移植与精修的 Codex skill，涵盖从 FBX、Unity/VRC 等来源重定向动画、烘焙二级运动、制作或修复 PAP/SKLB。可按任务查阅参考文档，使用只读脚本检查骨架、动画层和事件引用。文件回读、网格检查和游戏测试结果分别说明。
+这是一个用于 FFXIV 骨骼动画移植与精修的 Codex skill，涵盖从 FBX、Unity/VRChat、MMD 等来源重定向动画、烘焙二级运动、制作或修复 PAP/SKLB。可按任务查阅参考文档，使用只读脚本检查源片段、骨架、动画层和事件引用。文件回读、网格检查和游戏测试结果分别说明。
