@@ -169,7 +169,7 @@ def read_timeline(data, start, name):
                 unparsed_tags=sorted(unparsed))
 
 
-def inspect(path, *, xat=None, havok_xml=None, skeleton=None):
+def inspect(path, *, xat=None, havok_xml=None, skeleton=None, track_stats=False):
     path = Path(path)
     data = path.read_bytes()
     if len(data) < HEADER.size or data[:4] != b'pap ':
@@ -203,10 +203,10 @@ def inspect(path, *, xat=None, havok_xml=None, skeleton=None):
                   scope='Info and embedded TMLB links. Event execution and playback unverified.')
     if xat:
         with converted_xml(xat, data[havok:timeline]) as xml:
-            payload = havok_animation.inspect_xml(xml, slots, skeleton)
+            payload = havok_animation.inspect_xml(xml, slots, skeleton, track_stats=track_stats)
         report['havok'] = dict(payload, source='XAT readback of this PAP')
     elif havok_xml:
-        payload = havok_animation.inspect_xml(havok_xml, slots, skeleton)
+        payload = havok_animation.inspect_xml(havok_xml, slots, skeleton, track_stats=track_stats)
         report['havok'] = dict(payload, source=Path(havok_xml).name,
                                provenance='External XML, correspondence to PAP unverified')
     else:
@@ -282,6 +282,8 @@ def main():
     target.add_argument('--skeleton-xml', type=Path, help='XAT XML of the matching target skeleton')
     target.add_argument('--sklb', type=Path, help='Read the target skeleton with --xat')
     parser.add_argument('--skeleton-index', type=int, help='Zero-based skeleton object index in the skeleton XML')
+    parser.add_argument('--track-stats', action='store_true',
+                        help='Report local changes, largest steps and end differences for uncompressed tracks')
     parser.add_argument('--output', type=Path, help='Save full JSON, including event IDs and reference lists')
     args = parser.parse_args()
     if args.skeleton_index is not None and not (args.skeleton_xml or args.sklb):
@@ -290,12 +292,15 @@ def main():
         parser.error('--sklb requires --xat')
     if args.skeleton_xml and not (args.xat or args.havok_xml):
         parser.error('--skeleton-xml requires --xat or --havok-xml')
+    if args.track_stats and not (args.xat or args.havok_xml):
+        parser.error('--track-stats requires --xat or --havok-xml')
     try:
         protect_inputs(args.output, args.pap, args.reference, args.xat, args.havok_xml, args.skeleton_xml, args.sklb)
         skeleton = read_skeleton(args.skeleton_xml, args.skeleton_index) if args.skeleton_xml else None
         if args.sklb:
             skeleton = embedded_skeleton(args.sklb.read_bytes(), args.xat, args.skeleton_index)
-        report = inspect(args.pap, xat=args.xat, havok_xml=args.havok_xml, skeleton=skeleton)
+        report = inspect(args.pap, xat=args.xat, havok_xml=args.havok_xml, skeleton=skeleton,
+                         track_stats=args.track_stats)
         payload = report['havok']
         if args.sklb:
             payload.update(sklb=args.sklb.name, skeleton_payload_sha256=skeleton['havok_payload_sha256'])

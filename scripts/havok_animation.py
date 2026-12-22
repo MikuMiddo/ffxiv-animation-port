@@ -20,7 +20,35 @@ def array_refs(container, name):
     return [(item.text or '').strip() for item in array]
 
 
-def animation_info(obj):
+def pose_difference(a, b):
+    """Local translation distance, shortest rotation angle and largest scale component change."""
+    qa, qb = a['quaternion_xyzw'], b['quaternion_xyzw']
+    # Use the shorter chord on the unit sphere so small angles and q/-q remain stable.
+    na, nb = math.hypot(*qa), math.hypot(*qb)
+    sign = -1 if sum(x*y for x, y in zip(qa, qb)) < 0 else 1
+    chord = math.hypot(*(x/na - sign*y/nb for x, y in zip(qa, qb)))
+    return dict(translation=math.dist(a['translation'], b['translation']),
+                rotation_degrees=math.degrees(4 * math.asin(min(1.0, chord / 2))),
+                scale=max(abs(x-y) for x, y in zip(a['scale'], b['scale'])))
+
+
+def update_track(row, previous, pose, frame):
+    if frame == 0:
+        row['first'] = pose
+        row['max_from_first'] = dict(translation=0.0, rotation_degrees=0.0, scale=0.0)
+        row['max_step'] = row['max_from_first'].copy()
+        row['step_to_frame'] = dict.fromkeys(row['max_step'])
+        row['end_from_first'] = row['max_from_first'].copy()
+        return
+    row['end_from_first'] = pose_difference(row['first'], pose)
+    for field, step in pose_difference(previous, pose).items():
+        row['max_from_first'][field] = max(row['max_from_first'][field], row['end_from_first'][field])
+        if step > row['max_step'][field]:
+            row['max_step'][field] = step
+            row['step_to_frame'][field] = frame
+
+
+def animation_info(obj, *, track_stats=False):
     key, kind = obj.get('id'), obj.get('type', '')
     if not kind.startswith('hka') or not kind.endswith('Animation'):
         raise ValueError(f'{key} is not an animation')
@@ -39,6 +67,9 @@ def animation_info(obj):
         raise ValueError(f'{key}: incomplete transform sample')
     worst = 0.0
     zero_scales = 0
+    if track_stats:
+        info['track_stats'] = [dict(track=i) for i in range(tracks)]
+        previous = [None] * tracks
     for number, transform in enumerate(transforms):
         try:
             pose = vector(transform)
@@ -49,12 +80,16 @@ def animation_info(obj):
             raise ValueError(f'{key} frame {number // tracks} track {number % tracks}: {error}') from error
         worst = max(worst, abs(norm - 1))
         zero_scales += 0 in pose['scale']
+        if track_stats:
+            frame, track = divmod(number, tracks)
+            update_track(info['track_stats'][track], previous[track], pose, frame)
+            previous[track] = pose
     info.update(transform_samples_checked=True, frames=len(transforms) // tracks,
                 max_quaternion_norm_error=worst, zero_scale_samples=zero_scales)
     return info
 
 
-def inspect_xml(path, slots, skeleton=None):
+def inspect_xml(path, slots, skeleton=None, *, track_stats=False):
     root = ET.parse(path).getroot()
     containers = [o for o in root.iter('object') if o.get('type') == 'hkaAnimationContainer']
     if len(containers) != 1:
@@ -70,7 +105,7 @@ def inspect_xml(path, slots, skeleton=None):
     for ref in animations + bindings:
         if ref not in objects:
             raise ValueError(f'Dangling container reference {ref!r}')
-    details = {ref: animation_info(objects[ref]) for ref in dict.fromkeys(animations)}
+    details = {ref: animation_info(objects[ref], track_stats=track_stats) for ref in dict.fromkeys(animations)}
     names = skeleton['names'] if skeleton is not None else None
     errors, warnings, binding_rows = [], [], []
     by_animation = defaultdict(list)

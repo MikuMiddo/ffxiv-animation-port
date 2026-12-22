@@ -4,6 +4,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 
 from scripts import inspect_pap
 from test_pap import pap, timeline
@@ -65,6 +66,47 @@ class AnimationTests(unittest.TestCase):
         report = self.inspect()
         self.assertEqual(len(report['errors']), 2)
         self.assertTrue(all(r['animation'] is None for r in report['resolved_slots']))
+
+    def test_track_stats_keep_interleaved_tracks_and_loop_endpoints_separate(self):
+        samples = [
+            '0 0 0 0 0 0 0 1 1 1 1 0', '1 2 3 0 0 0 0 1 2 1 1 0',
+            '3 4 0 0 0 0 1 1 1 1 1 0', '1 2 3 0 0 0 0 -1 2 1 1 0',
+            '0 0 0 0 0 0 0 -1 1 1 1 0', '1 2 3 0 0 0 0 1 2 1 4 0',
+        ]
+        xml = ET.fromstring(XML)
+        animation = xml.find("object[@id='#7']")
+        animation.find("int[@name='numberOfTransformTracks']").text = '2'
+        transforms = animation.find("array[@name='transforms']")
+        transforms[:] = []
+        transforms.set('size', str(len(samples)))
+        for sample in samples:
+            ET.SubElement(transforms, 'vec12').text = sample
+        indices = xml.find("object[@id='#5']/array[@name='transformTrackToBoneIndices']")
+        indices.set('size', '2')
+        indices.text = '1 0'
+        ET.ElementTree(xml).write(self.xml, encoding='utf-8')
+        self.assertNotIn('track_stats', self.inspect()['animations']['#7'])
+        report = inspect_pap.inspect(self.pap, havok_xml=self.xml, track_stats=True,
+                                     skeleton=inspect_pap.read_skeleton(self.skeleton))['havok']
+        self.assertFalse(report['errors'])
+        self.assertNotIn('track_stats', report['animations']['#3'])
+        self.assertEqual(report['bindings'][1]['bone_names'], ['tip', 'root'])
+        first, second = report['animations']['#7']['track_stats']
+        self.assertAlmostEqual(first['max_from_first']['rotation_degrees'], 90)
+        self.assertEqual(first['max_step']['translation'], 5)
+        self.assertEqual(first['step_to_frame']['translation'], 1)
+        self.assertFalse(any(first['end_from_first'].values()))
+        self.assertEqual(second['first']['translation'], [1, 2, 3])
+        self.assertEqual(second['max_step'], dict(translation=0, rotation_degrees=0, scale=3))
+        self.assertEqual(second['step_to_frame'], dict(translation=None, rotation_degrees=None, scale=2))
+
+    def test_stats_require_an_actual_readback_and_ignore_sign_flips(self):
+        tool = Path(__file__).resolve().parents[1] / 'scripts/inspect_pap.py'
+        command = [sys.executable, '-B', tool, self.pap, '--track-stats']
+        self.assertEqual(subprocess.run(command, capture_output=True).returncode, 2)
+        result = subprocess.run(command + ['--havok-xml', self.xml], check=True, capture_output=True)
+        stats = json.loads(result.stdout)['havok']['animations']['#7']['track_stats']
+        self.assertEqual(stats[0]['max_from_first']['rotation_degrees'], 0)
 
     def test_cli_writes_details_on_binding_error(self):
         self.xml.write_text(XML.replace('>1</array>', '>2</array>'), encoding='utf-8')
