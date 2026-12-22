@@ -21,6 +21,7 @@ description: Retarget skeletal animation from FBX, Unity/VRC or other supported 
 | 人体／类人动作、手势、脚底接触或关键姿势精修 | 加读[人体与动作精修](references/humanoid-retargeting.md) |
 | 裙摆、尾巴、头发、链条等需要离线解算并烘焙 | [二级运动与碰撞](references/secondary-motion.md)；先定主动作和最终时长 |
 | 制作／修改完整 PAP，保留声音、表情、脚步或延长动作 | [PAP 组装](references/pap-authoring.md)与[原生事件和时间](references/events-and-timing.md) |
+| 身体动作正常，声音、表情或特效消失 | [逐槽对比时间轴](references/events-and-timing.md#逐槽对比时间轴)，再检查事件引用的外部资源与实际播放状态 |
 | 同一动作适配多个种族、体型、性别或骨架；补齐工作区 | [多目标复用与交付](references/multi-target-and-delivery.md) |
 | PAP 导入／替换后崩溃 | [索引与容器检查](references/pap-authoring.md#动作复用与索引越界崩溃)；先查实际应用文件与原版布局 |
 | 工具预览全动、游戏只有部分骨链动 | [SKLB 动画层](references/sklb-animation-layers.md)；同时查 PAP 绑定和外层 `hpla` |
@@ -61,6 +62,7 @@ description: Retarget skeletal animation from FBX, Unity/VRC or other supported 
 - `scripts/inspect_fbx_raw.py`：原始 FBX 元数据、节点属性、绑定和动画通道清单；不是姿态求值器。
 - `scripts/compare_havok_skeletons.py`：XAT tag XML 的骨名、索引、父级及参考 T/Q/S；不验证蒙皮。
 - `scripts/inspect_sklb_layers.py`：SKLB 外层 `hpla` 与实际骨号覆盖；不替代目标动画层语义。
+- `scripts/inspect_pap.py` 逐槽读取 PAP 的 info 和内嵌时间轴，按[事件引用](references/events-and-timing.md#逐槽对比时间轴)核对改动前后的挂接。
 
 用法与限制见[交接](references/handoff.md)和[动画层](references/sklb-animation-layers.md)。工具缺失时保留输入并完成可执行的部分，不把普通转换扩成无关环境改造。
 

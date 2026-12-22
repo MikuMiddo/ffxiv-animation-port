@@ -15,11 +15,12 @@ This skill is designed to work from the assets available for the current task. I
 - Building or repairing PAP files while preserving native state entries, bindings, and event references
 - Adapting animation to multiple skeletons and diagnosing SKLB animation-layer, coordinate, scale, and shear issues
 
-The skill includes focused references for these workflows and three read-only inspection scripts:
+The skill includes focused references and read-only diagnostics for these workflows.
 
 - `scripts/inspect_fbx_raw.py` lists raw FBX metadata, model nodes, skin bindings, and animation channels. It does not evaluate poses.
 - `scripts/compare_havok_skeletons.py` compares bone names, order, hierarchy, and reference transforms in XAT tag XML.
-- `scripts/inspect_sklb_layers.py` reads SKLB `hpla` animation-layer membership.
+- `scripts/inspect_sklb_layers.py` checks SKLB `hpla` layer indices and compares layer membership by bone name.
+- `scripts/inspect_pap.py` lists PAP slots and embedded events. [Compare against the original](references/events-and-timing.md#逐槽对比时间轴) to locate disconnected sound or face tracks.
 
 ## Install
 
@@ -57,4 +58,4 @@ Released under the [MIT License](LICENSE).
 
 ## 简介
 
-这是一个用于 FFXIV 骨骼动画移植与精修的 Codex skill，涵盖从 FBX、Unity/VRC 等来源重定向动画、烘焙二级运动、制作或修复 PAP/SKLB，以及检查骨架、动画层和运行时变换问题。它按当前任务读取对应参考文档，并提供三个只读检查脚本。实际验证范围应以文件回读、网格检查和游戏测试结果分别说明。
+这是一个用于 FFXIV 骨骼动画移植与精修的 Codex skill，涵盖从 FBX、Unity/VRC 等来源重定向动画、烘焙二级运动、制作或修复 PAP/SKLB。可按任务查阅参考文档，使用只读脚本检查骨架、动画层和事件引用。文件回读、网格检查和游戏测试结果分别说明。
