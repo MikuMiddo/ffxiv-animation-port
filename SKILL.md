@@ -5,30 +5,29 @@ description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) charac
 
 # FF14 通用动画移植
 
-从源动作的实际求值结果出发，适配目标骨架、模型和游戏容器，交付所需的 FBX、PAP 或配套 SKLB。适用于人体、怪物、武器及附属物；不以某个动作、种族、骨名、项目路径或工具版本作为模板。视频可用于动作参考与验收；从视频重建骨骼运动是另一项重建工作，不能把视频直接当作完整骨骼动画。
+先确认本轮要查明的问题或交付的文件。检查用户指定的源文件、当前场景和已有原生资源，复用合用的模型、骨架和已认可的烘焙。按当前工程确认动作、骨名、路径、工具版本和格式支持。
 
-先检查当前源文件／场景和已存在的原生资源，给出能否直接用及具体缺口。已有合用模型、目标原生 SKLB 或已认可烘焙时复用，不先重造资产。工具按当前机器发现并确认；支持某个 FBX/Unity 工作流不等于支持所有源格式或源引擎行为。
+只做诊断时，从下表对应的文件开始，报告具体差异、影响和未验证项。只盘点 FBX 或 VMD 时无需目标骨架。只比较 PAP 事件引用时无需模型、Blender 或 XAT。需要制作动作时，先取得源动作的实际求值结果。视频可用于姿势参考和验收，从视频重建骨骼运动需另行处理。
 
 ## 按当前任务读取
 
-只读需要的参考，不为简单局部修订重跑整条管线。
-
 | 当前任务 | 参考与起点 |
 |---|---|
-| 仅有源工程，需要准备可编辑蒙皮模型 | [模型准备](references/model-preparation.md)；先判断源模型是否已可用 |
-| 用户已完成 Blender 模型编辑，或交来最终文件 | [交接](references/handoff.md)与[骨架／XAT](references/skeleton-xat.md)；用户选择当前场景时检查含未保存编辑的真实场景 |
-| 已有动作和目标骨架，直接移植 | [重定向与空间](references/animation-retargeting.md)；无需先经过模型编辑阶段 |
+| 仅有源工程，需要准备可编辑蒙皮模型 | 先判断现有模型是否可用，再按需[准备模型](references/model-preparation.md) |
+| FBX 有多个动作，导入后播错片段 | [查看原始片段和曲线](references/handoff.md#原始-fbx-检查脚本)，核对 stack 名称、层、目标路径和实际导入下标 |
+| 用户已完成 Blender 模型编辑，或交来最终文件 | [交接](references/handoff.md)与[骨架／XAT](references/skeleton-xat.md)，选择当前场景时要包含未保存的编辑 |
+| 已有动作和目标骨架，直接移植 | 从[重定向与空间](references/animation-retargeting.md)开始，跳过模型准备 |
 | MMD 舞蹈、VMD／PMX、Unity Humanoid 或 VRChat 的手势、待机和叠加层 | [源动作求值](references/source-evaluation.md)，先分清动作、表情、相机与实际控制器状态 |
 | 人体／类人动作、手势、脚底接触或关键姿势精修 | 加读[人体与动作精修](references/humanoid-retargeting.md) |
-| 裙摆、尾巴、头发、链条等需要离线解算并烘焙 | [二级运动与碰撞](references/secondary-motion.md)；先定主动作和最终时长 |
+| 裙摆、尾巴、头发、链条需要解算，或避让后开始抖动 | 先定主动作和时长，再查[二级运动与碰撞](references/secondary-motion.md)及[连续修正](references/secondary-motion.md#避让后出现抖动) |
 | 制作／修改完整 PAP，保留声音、表情、脚步或延长动作 | [PAP 组装](references/pap-authoring.md)与[原生事件和时间](references/events-and-timing.md) |
 | 身体动作正常，声音、表情或特效消失 | [逐槽对比时间轴](references/events-and-timing.md#逐槽对比时间轴)，再检查事件引用的外部资源与实际播放状态 |
 | 入场被截、循环跳动、第二轮丢表情或眼球偏移 | [入场、循环与面部叠加](references/emote-transitions.md)，核对实际过渡、播放窗口和叠加后的姿态 |
 | 同一动作适配多个体型或骨架，换体型后缩小，补齐工作区 | [多目标复用与交付](references/multi-target-and-delivery.md)，比例异常先查[实际路径和骨长](references/multi-target-and-delivery.md#换体型后四肢缩短或整体变小) |
 | Penumbra 动作包里两个开关只能生效一个 | 查[PMP 选项覆盖](references/multi-target-and-delivery.md#pmp-选项相互覆盖)和各选项引用的包内文件 |
-| PAP 导入／替换后崩溃 | [索引与容器检查](references/pap-authoring.md#动作复用与索引越界崩溃)；先查实际应用文件与原版布局 |
-| 工具预览全动、游戏只有部分骨链动 | [SKLB 动画层](references/sklb-animation-layers.md)；同时查 PAP 绑定和外层 `hpla` |
-| Blender 正常、游戏散开，涉及非等比缩放 | [运行时缩放／剪切](references/runtime-scale-shear.md)；以实际蒙皮和目标合成为证据 |
+| PAP 导入或替换后崩溃 | 对照实际应用文件与原版布局查[索引与容器](references/pap-authoring.md#动作复用与索引越界崩溃) |
+| 工具预览全动、游戏只有部分骨链动 | 先查[PAP 的局部运动与绑定](references/pap-authoring.md#有绑定却看不出动作)，再查[SKLB 动画层](references/sklb-animation-layers.md) |
+| Blender 正常、游戏散开，涉及非等比缩放 | 用实际蒙皮和目标合成规则核对[运行时缩放与剪切](references/runtime-scale-shear.md) |
 
 按任务选读[角色动作与多目标适配示例](references/case-character-motion.md)或[武器 PAP 示例](references/weapon-pap-cases.md)。事件表、碰撞装备、采样率和目标数量取自当前任务。
 
@@ -40,15 +39,17 @@ description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) charac
 - 动画任务默认保留最终骨名、顺序、父级、局部 rest T/Q/S、对象层级及绑定。通过动画映射适配；不为归零显示旋转、统一轴向或迁就源骨而更改已工作的 SKLB。
 - 只有测得目标 TRS 表达能力或运行时空间确有问题时，才制作独立命名的配套骨架修复，记录原因与模型影响，保留已认可组合。见运行时缩放／剪切参考。
 
-## 执行闭环
+## 制作与交付
+
+按实际产物选用以下步骤。局部修订只重复与变化有关的检查。
 
 1. **盘点动作与目标。** 记录实际 clip、时间范围、单位／轴、根运动／原地策略、循环或单次、关键姿态和交付范围。解析源状态的默认值、层、约束与程序行为；区分骨骼运动、形态键、材质、VFX 和声音。
 2. **建立映射并试关键姿态。** 对齐完整路径、骨骼语义与静置基；先验证参考姿态、动作幅度最大的姿态和用户最在意的瞬间。人体需处理比例与接触，机械同拓扑可采用相对变形映射；不能只复制同名欧拉角。
 3. **完成主动作和时间。** 保留未要求改动的通道，精修接触、手指和转折。区分“延长最后姿势”“放慢全片”“增加循环”；按请求处理，最后再确定物理解算的时间轴。
 4. **按需求值与烘焙。** 约束／驱动／源引擎物理必须先求值才能成为普通动画轨道。对目标骨链解算裙摆、尾巴等，使用真实衣物蒙皮检查；复用已认可烘焙时按新目标 rest、比例及接触适配，并核对残差。
-5. **按目标容器组装。** 使用该目标原生／当前 PAP，维护独立状态槽、动画／绑定、原生事件及其启用引用。动作内容复用不授权容器去重，事件块存在不证明事件仍会执行。同步受改动影响的时段，保留其他数据。
-6. **验证最终产物。** 从最终 PAP 提取实际载荷检查目标绑定、时长、有限 T/Q/S、四元数、关键姿态、接触及事件图；必要时检查 `hpla`。以工具转换后的采样验证，不能只验证烘焙前数据。
-7. **交付并记录。** 给出所需文件、准确映射和证据范围。多目标逐项记录结果；少数目标已实机确认不等于全部通过。局部修订只重复与新变化有关的检查。
+5. **需要 PAP 时组装容器。** 使用目标原生或用户当前的 PAP。保留独立状态槽、动画绑定、原生事件及其引用，复用动作时仍遵循接收方的槽布局。只重定时受影响的段。
+6. **回读最终产物。** FBX 核对片段、原始节点、绑定和重新求值后的关键姿势。PAP 从成品提取载荷，查目标绑定、时长、有限 T/Q/S、四元数和事件图。SKLB 分别查骨架和 `hpla`。对受影响的动作，用转换后采样复验姿态与接触。
+7. **交付并记录。** 给出所需文件、准确映射和验证范围。多目标逐项标注实测结果与尚未验证的部分。
 
 ## 高影响故障优先排除
 
@@ -60,17 +61,17 @@ description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) charac
 
 ## 工具与证据
 
-使用可用的源格式求值器、Blender CLI/MCP、XAT 和资源解析器；先查版本和参数，不固定本机安装路径或猜测转换命令。现有只读工具：
+下表链接指向用法。脚本位于 `scripts/`，从技能根目录运行。除 FBX 检查使用 Blender 外，脚本只需 Python 标准库。直接回读二进制 Havok 载荷另需明确指定可信的 XAT。工具缺失时保留原件，先做可完成的检查。
 
-- `scripts/inspect_fbx_raw.py`：原始 FBX 元数据、节点属性、绑定和动画通道清单；不是姿态求值器。
-- `scripts/inspect_vmd.py` 可[盘点 VMD 的各类轨道](references/source-evaluation.md#mmd-动作和相机分开盘点)，列出时间范围、形态键权重和 IK 开关。
-- `scripts/compare_havok_skeletons.py`：XAT tag XML 的骨名、索引、父级及参考 T/Q/S；不验证蒙皮。
-- `scripts/inspect_sklb_layers.py`：SKLB 外层 `hpla` 与实际骨号覆盖；不替代目标动画层语义。
-- `scripts/inspect_pap.py` 可逐槽[比较事件引用](references/events-and-timing.md#逐槽对比时间轴)，配合 XAT [回读实际载荷](references/pap-authoring.md#回读实际载荷)，核对索引、绑定和未压缩采样。
-- `scripts/inspect_pmp.py` 可列出 PMP 内缺失的文件，以及能同时选中却替换同一路径的选项。
-
-用法与限制见[交接](references/handoff.md)和[动画层](references/sklb-animation-layers.md)。工具缺失时保留输入并完成可执行的部分，不把普通转换扩成无关环境改造。
+| 工具 | 输入与检查范围 |
+|---|---|
+| [inspect_fbx_raw.py](references/handoff.md#原始-fbx-检查脚本) | 二进制 FBX 的原始节点、绑定和片段归属，不求值姿态 |
+| [inspect_vmd.py](references/source-evaluation.md#mmd-动作和相机分开盘点) | VMD 0002 的轨道时段、形态键权重和 IK 开关 |
+| [compare_havok_skeletons.py](references/handoff.md#xat-转换后的骨架比对) | 两份 XAT XML 的骨名、索引、父级及参考 T/Q/S |
+| [inspect_sklb_layers.py](references/sklb-animation-layers.md#只读检查脚本) | SKLB 外层 `hpla` 成员，可配合骨架按骨名比较 |
+| [inspect_pap.py](references/events-and-timing.md#逐槽对比时间轴) | PAP 槽位与事件引用，可加[载荷回读](references/pap-authoring.md#回读实际载荷)查绑定及未压缩采样 |
+| [inspect_pmp.py](references/multi-target-and-delivery.md#pmp-选项相互覆盖) | PMP 内嵌清单的缺失文件和选项覆盖 |
 
 在此目录试用脚本时，可把本地输入和诊断报告放在 Git 已忽略的 `private/` 下。报告保留文件名、骨骼／节点名和部分资产指纹，公开示例请使用合成素材。
 
-分别报告：文件／数值检查、实际工具回读、所用网格与采样上的接触检查、用户或获授权观察的游戏结果。记录采样间隔、体型／装备和未知项；离线无交叉不等于任意装备或实时物理都无穿插。创建本地文件不等于安装 Mod；按用户请求完成 FBX、PAP、工作区或配套交接，不自动修改游戏配置。
+分别说明文件与数值检查、工具回读、网格接触检查和实际游戏观察的结果。接触结论限于本次采样间隔、体型和装备。只有用户反馈或获授权的实机观察才能确认游戏效果。按请求交付文件或工作区，不自动安装 Mod 或修改游戏配置。

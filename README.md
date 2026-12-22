@@ -26,13 +26,13 @@ The skill includes focused references and read-only diagnostics for these workfl
 
 ## Install
 
-Copy the `ffxiv-animation-port` folder into your Codex skills directory, typically:
+Place the `ffxiv-animation-port` folder in your Codex skills directory. The installed folder should contain `SKILL.md`, `agents/`, `references/` and `scripts/` directly.
 
 ```text
 ~/.codex/skills/ffxiv-animation-port/
 ```
 
-On Windows, the equivalent location is usually:
+On Windows the equivalent location is usually under your user profile.
 
 ```text
 %USERPROFILE%\.codex\skills\ffxiv-animation-port\
@@ -40,9 +40,17 @@ On Windows, the equivalent location is usually:
 
 Restart or refresh Codex if needed, then invoke the skill with `$ffxiv-animation-port`.
 
+To keep local assets and reports out of the installation, archive only the committed skill files. Run the following command in the repository root with an unused output filename, then extract the archive into the skills directory.
+
+```sh
+git archive --format=zip --prefix=ffxiv-animation-port/ --output=../ffxiv-animation-port.zip HEAD SKILL.md agents references scripts LICENSE README.md
+```
+
 ## Use
 
-Describe the source animation, target asset, and desired output. For example:
+For a diagnosis, describe the symptom and provide the affected files. To retarget an animation, identify the source motion, target and desired output.
+
+> Use $ffxiv-animation-port to compare the original and edited PAP. Find out why the second slot lost its sound without changing either file.
 
 > Use $ffxiv-animation-port to inspect this source FBX and target skeleton, retarget the motion, and prepare a PAP while preserving the target's native events.
 
@@ -54,7 +62,7 @@ File parsing, numerical checks, editor previews, and in-game behavior are separa
 
 Input assets and generated diagnostic reports can contain local paths, custom bone or node names, and file hashes. Keep private work files out of public commits. The repository's `.gitignore` excludes a root-level `private/` folder and Python bytecode, but it does not filter files from manual archives.
 
-Run the synthetic checks from the skill directory. The first command uses the Python standard library. The optional Blender check exports two clips to a temporary FBX and verifies the reported channels for each clip.
+Run the synthetic checks from a source checkout containing `tests/`. The first command uses the Python standard library. The optional Blender check exports two clips to a temporary FBX and verifies the reported channels for each clip.
 
 ```sh
 python -B -m unittest discover -s tests

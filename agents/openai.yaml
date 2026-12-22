@@ -1,4 +1,4 @@
 interface:
   display_name: "FF14 通用动画移植"
   short_description: "将 FBX、Unity 或 MMD 动作移植到 FF14，精修姿势并检查 PAP、骨架与事件"
-  default_prompt: "使用 $ffxiv-animation-port 检查源动作和目标骨架，按指定范围移植动作，保留原生事件并说明实际回读结果。"
+  default_prompt: "使用 $ffxiv-animation-port 检查当前动画资源，按要求定位问题或移植动作，保留未要求变更的轨道与事件，并说明实际验证结果。"
