@@ -20,8 +20,11 @@ python scripts/inspect_pap.py private/edited.pap --reference private/original.pa
 ```
 
 1. 先核对 `model_id`、`skeleton_type`、`variant` 和 `slots`。按原 info 顺序比较，保留共享的 HavokIndex。只改时间轴时，`prefix_unchanged` 可以确认从文件头到时间轴之前的字节是否完整保留。`havok_section_sha256` 包括两区段之间可能存在的填充。
-2. 查看 `comparison.slot_changes`。脚本从 `TMAL → TMAC → TMTR → Cxxx` 追踪引用，按指令类型和路径统计挂接数量。某个声音从两次变成一次时，`lost_links` 会列出少掉的一次。若条目仍在 `unlinked_command_ids`，按完整报告里的 `entries[].refs` 追查断点。原生文件也可能留有未挂接命令，先对照基准再决定是否修复。
-3. 同一命令换演员、改标志、改时间或改参数，挂接数量可能保持不变。对 `timeline_changed` 的槽继续核对条目、所属演员／轨道和时段。`other_c009_paths` 列出与本槽名称不同的动作引用，逐条查证。
+2. 查看 `comparison.slot_changes`。脚本从 `TMAL → TMAC → TMTR → Cxxx` 追踪引用，按指令类型和路径统计可达的命令条数。两条相同声音命令只剩一条可达时，`lost_links` 会列出少掉的一条。同一个命令 ID 被多条轨道共用时只计一次。原生文件也可能留有未挂接命令，先对照基准再决定是否修复。
+3. 即使数量没变，也检查 `entry_changes`。每个字段依次列出旧值和新值，按同类条目的 ID 配对。没有 ID 的 `TMPP`、`TMAL` 等按同类出现顺序 `occurrence` 从 0 配对。若写入器重排 ID，按路径、触发时刻和实际引用重新对应。检查 `other_c009_paths` 中与本槽名称不同的动作引用。
+4. 例如 `TMAC` 的 `refs` 从 `[3, 4]` 变成 `[3]`，轨道 4 和它独占的 `C010` 都变成 `linked=false`。此时先核查演员的轨道列表。若命令仍挂接，查 `time`、`duration`、`flags`、`enabled_raw` 等实际变化。原始字段的含义以该版本为准。
+
+`entry_changes` 只比较已解析的字段，忽略重排产生的指针偏移。若 `timeline_changed=true` 而列表为空，继续检查条目顺序、指纹、未解析数据及填充。完整报告中的 `entries[].refs` 和 `unlinked_command_ids` 可用于复核引用链。
 
 脚本支持 26 字节头、40 字节 info 和每槽一段 `TMLB` 的常见布局。相邻段可紧排或用零补齐到 4 字节。它按声明的条目数和块边界读取，指针以各条目起点加 8 为基址。未知命令只列出可识别的公共字段和指纹，见 `unparsed_tags`。遇到不支持的布局、越界指针或无法解析的引用会返回 `2`，按对应版本的读写器核查。返回 `0` 表示已读出报告，不验证命令启用条件、外部资源或游戏播放。
 

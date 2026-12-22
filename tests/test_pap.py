@@ -9,7 +9,7 @@ import unittest
 from scripts import inspect_pap
 
 
-def timeline(name='clip', linked=(4, 5, 6, 7)):
+def timeline(name='clip', linked=(4, 5, 6, 7), *, second_track=None, library=None):
     """One actor, one track, motion, a face window and two cues for the same sound."""
     data = bytearray(12)
 
@@ -24,21 +24,31 @@ def timeline(name='clip', linked=(4, 5, 6, 7)):
         data.extend(value)
 
     entry(b'TMDH', '4h', 1, 0, 75, 3)
+    if library is not None:
+        lib = entry(b'TMPP', 'I', 0)
     actors = entry(b'TMAL', '2I', 0, 1)
-    actor = entry(b'TMAC', 'hh4I', 2, 0, 0, 0, 0, 1)
+    tracks = (3,) if second_track is None else (3, 8)
+    actor = entry(b'TMAC', 'hh4I', 2, 0, 0, 0, 0, len(tracks))
     track = entry(b'TMTR', 'hh3I', 3, 0, 0, len(linked), 0)
+    if second_track is not None:
+        other = entry(b'TMTR', 'hh3I', 8, 0, 0, len(second_track), 0)
     motion = entry(b'C009', 'hh3I', 4, 0, 75, 0, 0)
     face = entry(b'C010', 'hh3Iff2I', 5, 2, 30, 0, 1, 2.25, 17.5, 0, 0)
     sound1 = entry(b'C063', 'hh5I', 6, 5, 1, 0, 0, 0, 1)
     sound2 = entry(b'C063', 'hh5I', 7, 28, 1, 0, 0, 0, 1)
+    if library is not None:
+        attach(lib, 8, library.encode() + b'\0')
     attach(actors, 8, struct.pack('<h', 2))
-    attach(actor, 20, struct.pack('<h', 3))
+    attach(actor, 20, struct.pack(f'<{len(tracks)}h', *tracks))
     attach(track, 12, struct.pack(f'<{len(linked)}h', *linked))
+    if second_track is not None:
+        attach(other, 12, struct.pack(f'<{len(second_track)}h', *second_track))
     attach(motion, 20, name.encode() + b'\0')
     attach(face, 32, b'blink\0')
     attach(sound1, 20, b'a.scd\0')
     attach(sound2, 20, b'a.scd\0')
-    struct.pack_into('<4sII', data, 0, b'TMLB', len(data), 8)
+    count = 8 + (second_track is not None) + (library is not None)
+    struct.pack_into('<4sII', data, 0, b'TMLB', len(data), count)
     return data
 
 
@@ -92,6 +102,39 @@ class PapTests(unittest.TestCase):
         struct.pack_into('<I', block, block.index(b'TMAL') + 12, 0)
         t = self.read(pap([block]))['slots'][0]['timeline']
         self.assertEqual(t['unlinked_command_ids'], [4, 5, 6, 7])
+
+    def test_same_paths_with_new_face_window_and_changed_sound_flag(self):
+        block = timeline()
+        old = self.read(pap([block]))
+        face = block.index(b'C010')
+        struct.pack_into('<hi', block, face + 10, 12, 42)
+        struct.pack_into('<Iff', block, face + 20, 0, 1.75, 24.25)
+        struct.pack_into('<i', block, block.index(b'C063') + 12, 0)
+        new = self.read(pap([block]))
+        diff = inspect_pap.changes(old, new)['slot_changes'][0]
+        self.assertEqual(diff['lost_links'] + diff['added_links'], [])
+        face, sound = diff['entry_changes']
+        self.assertEqual((face['tag'], face['id']), ('C010', 5))
+        self.assertEqual(face['fields'], dict(time=[2, 12], duration=[30, 42], flags=[1, 0],
+                                              animation_start=[2.25, 1.75], animation_end=[17.5, 24.25]))
+        self.assertEqual(sound, dict(tag='C063', id=6, fields={'enabled_raw': [1, 0]}))
+
+    def test_relinked_command_and_shared_reference_keep_their_tracks(self):
+        old = self.read(pap([timeline(linked=(4, 5, 6), second_track=(6, 7))]))
+        new = self.read(pap([timeline(linked=(4, 7), second_track=(6, 5))]))
+        diff = inspect_pap.changes(old, new)['slot_changes'][0]
+        self.assertFalse(diff['lost_links'] or diff['added_links'])
+        self.assertEqual(diff['entry_changes'], [
+            dict(tag='TMTR', id=3, fields={'refs': [[4, 5, 6], [4, 7]]}),
+            dict(tag='TMTR', id=8, fields={'refs': [[6, 7], [6, 5]]}),
+        ])
+
+    def test_new_library_name_does_not_report_relocated_pointers(self):
+        old = self.read(pap([timeline(library='a')]))
+        new = self.read(pap([timeline(library='other/library')]))
+        diff = inspect_pap.changes(old, new)['slot_changes'][0]
+        self.assertEqual(diff['entry_changes'], [dict(tag='TMPP', occurrence=0,
+                                                       fields={'path': ['a', 'other/library']})])
 
     def test_bad_references_and_sizes_cannot_read_into_the_next_slot(self):
         for tag, field, fmt, value in [(b'C063', 20, 'i', len(timeline())), (b'C010', 32, 'i', -8),

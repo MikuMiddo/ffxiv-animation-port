@@ -89,6 +89,8 @@ def read_entries(block, count):
             row.update(flags=flags, animation_start=first, animation_end=last)
         if tag == 'C042':
             row['enabled_raw'], _, row['foot_id'], row['sound_id'] = struct.unpack_from('<4i', block, start + 12)
+        if tag == 'C063':
+            row['enabled_raw'], = struct.unpack_from('<i', block, start + 12)
     return rows
 
 
@@ -182,6 +184,33 @@ def inspect(path, *, xat=None, havok_xml=None, skeleton=None):
     return report
 
 
+def entry_changes(old, new):
+    """Compare decoded values, including ordered reference lists, independently of relocation."""
+    def index(slot):
+        result = {}
+        occurrences = Counter()
+        for row in slot.get('timeline', {}).get('entries', []):
+            tag = row['tag']
+            if 'id' in row:
+                key = (tag, 'id', row['id'])
+            else:
+                key = (tag, 'occurrence', occurrences[tag])
+                occurrences[tag] += 1
+            result[key] = {k: v for k, v in row.items()
+                           if k not in ('tag', 'id', 'offset', 'sha256', 'extra_offset')}
+        return result
+
+    before, after = index(old), index(new)
+    result = []
+    for key in dict.fromkeys([*before, *after]):
+        a, b = before.get(key, {}), after.get(key, {})
+        fields = {k: [a.get(k), b.get(k)] for k in sorted(a.keys() | b.keys()) if a.get(k) != b.get(k)}
+        if fields:
+            tag, identifier, number = key
+            result.append({'tag': tag, identifier: number, 'fields': fields})
+    return result
+
+
 def changes(reference, candidate):
     """Match by receiving slot. Keep repeated events, even when their paths coincide."""
     def links(slot):
@@ -202,6 +231,7 @@ def changes(reference, candidate):
         if changed or fields:
             before, after = links(old), links(new)
             differences.append(dict(slot=i, info_changes=fields, timeline_changed=changed,
+                                    entry_changes=entry_changes(old, new) if changed else [],
                                     lost_links=describe(before - after), added_links=describe(after - before)))
     metadata = {k: [reference[k], candidate[k]] for k in ('version', 'model_id', 'skeleton_type', 'variant')
                 if reference[k] != candidate[k]}
