@@ -92,7 +92,9 @@ blender --background --factory-startup --python-exit-code 2 --python "scripts/in
 - 文件指纹、Blender/FBX 版本及原始 GlobalSettings。
 - 所有 Model 节点的完整路径、类型、父级与显式局部 T/R/S、Pre/PostRotation、Pivot、继承方式。
 - Skin Cluster 链接节点、权重数量及原始绑定矩阵数组。
-- 原始网格局部坐标包围盒、动画绑定属性和采样键数。
+- 原始网格局部坐标包围盒、动画绑定属性、键数和原始时间刻度，以及曲线所属的动画层和片段。
+
+同一属性可能在多个片段中都有键。先在 `animation_stacks` 找片段名和 ID，通过 `animation_layers` 和 `animation_bindings[].stack_ids` 核对目标路径、通道与时间范围。一个节点可以属于多个层。归属为空时查 `unassigned_animation_bindings` 和源连接，不默认并到第一段。FBX 对象 ID、Blender Action Slot、XAT 的 stack 列表下标和 PAP 的 HavokIndex 各有含义。转换前用当前版本的 `listFbxStacks` 或等效工具确认下标，转换后用该片段独有的姿态和时长回读。
 
 **它不是 FBX 求值器**：缺失的属性不由脚本补默认值；矩阵数组未解释行/列约定；它不决定哪些节点会被 XAT 当骨，也不计算最终蒙皮。需要完整曲线或 Pivot/Pre/Post 求值时，使用经确认的 FBX SDK/Blender 求值路径并核对 XAT 实际输出。不能把“节点数”直接当最终 SKLB 骨数。
 

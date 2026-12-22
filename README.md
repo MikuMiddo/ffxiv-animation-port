@@ -17,7 +17,7 @@ This skill is designed to work from the assets available for the current task. I
 
 The skill includes focused references and read-only diagnostics for these workflows.
 
-- `scripts/inspect_fbx_raw.py` lists raw FBX metadata, model nodes, skin bindings, and animation channels. It does not evaluate poses.
+- `scripts/inspect_fbx_raw.py` lists raw FBX metadata, model nodes, skin bindings, and [channels by layer and animation stack](references/handoff.md#原始-fbx-检查脚本). It does not evaluate poses.
 - `scripts/compare_havok_skeletons.py` compares bone names, order, hierarchy, and reference transforms in XAT tag XML.
 - `scripts/inspect_sklb_layers.py` checks SKLB `hpla` layer indices and compares layer membership by bone name.
 - `scripts/inspect_pap.py` lists PAP slots and embedded events. [Compare against the original](references/events-and-timing.md#逐槽对比时间轴) to locate disconnected tracks. [Optional XAT readback](references/pap-authoring.md#回读实际载荷) checks animation references, explicit bindings and uncompressed transform samples.
@@ -51,6 +51,13 @@ The skill routes to relevant references as needed. The scripts are optional diag
 File parsing, numerical checks, editor previews, and in-game behavior are separate levels of evidence. The skill asks the workflow to report which checks were actually performed. It does not install mods or modify game configuration by default.
 
 Input assets and generated diagnostic reports can contain local paths, custom bone or node names, and file hashes. Keep private work files out of public commits. The repository's `.gitignore` excludes a root-level `private/` folder and Python bytecode, but it does not filter files from manual archives.
+
+Run the synthetic checks from the skill directory. The first command uses the Python standard library. The optional Blender check exports two clips to a temporary FBX and verifies the reported channels for each clip.
+
+```sh
+python -B -m unittest discover -s tests
+blender --background --factory-startup --python-exit-code 2 --python tests/blender_fbx_stacks.py
+```
 
 ## License
 

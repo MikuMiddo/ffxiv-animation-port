@@ -84,6 +84,8 @@ P_fixed[i,t] = D_fixed[i,t] · R[i]
 - 转换局部位移时，检查 Blender `use_connect`。连接骨会约束子骨头的位置，导致平移未生效。确有平移需求时，可在求值用的临时骨架副本解除连接标志而不移动骨头，并核对最终层级和静置矩阵没有改变；不要为此重布骨或修改用户参考轴。
 - 约束、驱动和可烘焙的程序运动要采样求值结果；只复制 Action 的 FCurve 不会包含它们。物理效果需可重复的求值或模拟结果，静置截图不能替代运动；解算顺序、实际衣物碰撞与缓存复用见[二级运动](secondary-motion.md)。
 - `Ctrl+J` 不会自动合并源 Action；核对合并后的 Action、slot、NLA 和骨路径。数据块仍存在不等于已正确播放。
+- Blender 4.4 起，分槽 Action 可能同时驱动多个对象。检查目标对象的 `animation_data.action_slot`，以及实际播放的 NLA strip 所用的 slot。对分层 Action 按 layer、strip 和当前 slot 对应的 channelbag 读曲线，避免直接取第一个槽。Blender 5.x 已移除旧的 `action.fcurves`。诊断时不要为了读取而新建空槽。
+- 约束或 NLA 参与时，先 `scene.frame_set` 到采样时刻，再从当前依赖图取得 `arm.evaluated_get(depsgraph)`。骨的 `pose_bone.matrix` 在骨架对象空间，乘同一求值对象的 `matrix_world` 才能比较世界轨迹。读完再写入副本，避免刚写的值被下一次求值覆盖。导出多片段时按[FBX 连接](handoff.md#原始-fbx-检查脚本)查实际 stack。
 - 统一起点到 0，保留原始秒数与片段裁切范围，包含准确末帧。非整数帧时长不要无意延长一个采样周期。
 - 采样率按源运动速度和下游转换确定，不因“60 fps 看起来更好”就强行使用。一次快速变形需要足够样本，恒定待机可用最少关键帧表示。
 核对当前 XAT 转换器实际使用的采样率、片段起止时间和持续时长。若实现使用 `eFrames30`，提高 FBX 帧率仍可能在转换时重采样。用非零起始帧和实际末帧检查片段边界。
