@@ -66,6 +66,22 @@ def pap(blocks, indices=None, payload=b'opaque payload'):
     return data
 
 
+def effect_timeline(position=(0.0, 1.0, -2.0)):
+    """Standalone entries with vectors stored after all three command bodies."""
+    data = bytearray(12)
+    start = len(data)
+    data.extend(struct.pack('<4sIhhiii4h32xii', b'C012', 72, 4, 3, 30, 0, 0, 1, -1, 2, -1, 3, 0))
+    data.extend(struct.pack('<4sIhhiiHH', b'C031', 24, 5, 4, 1, 0, 65535, 2))
+    data.extend(struct.pack('<4sIhhi16xhhi', b'C198', 40, 6, 0, 30, 321, -1, 7))
+    struct.pack_into('<i', data, start + 20, len(data) - start - 8)
+    data.extend(b'vfx/test.avfx\0')
+    for field, values in [(48, position), (56, (1, 0, 0.5, 1)), (40, (0, 0.5, 0)), (32, (2, 1, 1))]:
+        struct.pack_into('<iI', data, start + field, len(data) - start - 8, len(values))
+        data.extend(struct.pack(f'<{len(values)}f', *values))
+    struct.pack_into('<4sII', data, 0, b'TMLB', len(data), 3)
+    return data
+
+
 class PapTests(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
@@ -135,6 +151,36 @@ class PapTests(unittest.TestCase):
         diff = inspect_pap.changes(old, new)['slot_changes'][0]
         self.assertEqual(diff['entry_changes'], [dict(tag='TMPP', occurrence=0,
                                                        fields={'path': ['a', 'other/library']})])
+
+    def test_effect_data_can_change_without_changing_the_command_body(self):
+        old = self.read(pap([effect_timeline()]))
+        new = self.read(pap([effect_timeline((4, 1, -2))]))
+        effect, control, prop = old['slots'][0]['timeline']['entries']
+        self.assertEqual(effect['sha256'], new['slots'][0]['timeline']['entries'][0]['sha256'])
+        self.assertEqual((effect['bind'], effect['visibility_raw']), ([1, -1, 2, -1], 3))
+        self.assertEqual((effect['scale'], effect['rotation']), ([2, 1, 1], [0, 0.5, 0]))
+        self.assertEqual(effect['color'], [1, 0, 0.5, 1])
+        self.assertEqual((control['duration'], control['parameters_raw']), (1, [65535, 2]))
+        self.assertEqual((prop['duration'], prop['model_raw']), (30, [321, -1, 7]))
+        diff = inspect_pap.changes(old, new)['slot_changes'][0]
+        self.assertEqual(diff['entry_changes'], [dict(tag='C012', id=4,
+                                                       fields={'position': [[0, 1, -2], [4, 1, -2]]})])
+
+    def test_effect_vectors_must_stay_inside_their_timeline(self):
+        for field, value in [(32, -8), (52, 4), (56, len(effect_timeline()))]:
+            block = effect_timeline()
+            struct.pack_into('<i', block, 12 + field, value)
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, 'slot 0.*C012'):
+                self.read(pap([block, timeline()]))
+        with self.assertRaisesRegex(ValueError, 'non-finite position'):
+            self.read(pap([effect_timeline((float('inf'), 0, 0))]))
+
+    def test_unknown_prop_layout_stays_visible_without_guessing_parameters(self):
+        block = effect_timeline()
+        struct.pack_into('<4s', block, block.index(b'C031'), b'C198')
+        result = self.read(pap([block]))['slots'][0]['timeline']
+        self.assertEqual(result['unparsed_tags'], ['C198'])
+        self.assertNotIn('model_raw', result['entries'][1])
 
     def test_bad_references_and_sizes_cannot_read_into_the_next_slot(self):
         for tag, field, fmt, value in [(b'C063', 20, 'i', len(timeline())), (b'C010', 32, 'i', -8),

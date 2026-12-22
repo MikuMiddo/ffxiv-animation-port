@@ -29,6 +29,7 @@ LIST_FIELDS = {'TMAL': 8, 'TMAC': 20, 'TMTR': 12}
 PATH_FIELDS = {'TMPP': 8, 'C009': 20, 'C010': 32, 'C012': 20, 'C063': 20}
 MIN_SIZES = {'TMDH': 16, 'TMPP': 12, 'TMAL': 16, 'TMAC': 28, 'TMTR': 24,
              'C009': 24, 'C010': 40, 'C012': 24, 'C042': 28, 'C063': 32}
+EXACT_SIZES = {'C012': 72, 'C031': 24, 'C198': 40}
 
 
 def digest(data):
@@ -37,6 +38,22 @@ def digest(data):
 
 def is_command(tag):
     return tag.startswith('C') and tag[1:].isdigit()
+
+
+def read_effect(block, start, data_start):
+    """C012 stores its vectors outside the fixed 72-byte command body."""
+    effect = {'bind': list(struct.unpack_from('<4h', block, start + 24))}
+    for field, name, expected in [(32, 'scale', 3), (40, 'rotation', 3), (48, 'position', 3), (56, 'color', 4)]:
+        offset, count = struct.unpack_from('<iI', block, start + field)
+        pos = start + 8 + offset
+        if count != expected or not data_start <= pos <= len(block) - 4 * count:
+            raise ValueError(f'C012 at {start}: invalid {name} offset or count')
+        values = struct.unpack_from(f'<{count}f', block, pos)
+        if not all(math.isfinite(v) for v in values):
+            raise ValueError(f'C012 at {start}: non-finite {name}')
+        effect[name] = list(values)
+    effect['visibility_raw'], = struct.unpack_from('<i', block, start + 64)
+    return effect
 
 
 def read_entries(block, count):
@@ -87,6 +104,17 @@ def read_entries(block, count):
             if not math.isfinite(first) or not math.isfinite(last):
                 raise ValueError(f'C010 at {start}: non-finite animation window')
             row.update(flags=flags, animation_start=first, animation_end=last)
+        if tag in EXACT_SIZES and row['size'] != EXACT_SIZES[tag]:
+            row['unsupported_layout'] = True
+            continue
+        if tag == 'C012':
+            row.update(read_effect(block, start, cursor))
+        if tag in ('C031', 'C198'):
+            row['duration'], = struct.unpack_from('<i', block, start + 12)
+        if tag == 'C031':
+            row['parameters_raw'] = list(struct.unpack_from('<2H', block, start + 20))
+        if tag == 'C198':
+            row['model_raw'] = list(struct.unpack_from('<hhi', block, start + 32))
         if tag == 'C042':
             row['enabled_raw'], _, row['foot_id'], row['sound_id'] = struct.unpack_from('<4i', block, start + 12)
         if tag == 'C063':
@@ -132,11 +160,13 @@ def read_timeline(data, start, name):
     rows = read_entries(block, count)
     trace_commands(rows)
     commands = [r for r in rows if is_command(r['tag'])]
+    known = MIN_SIZES.keys() | EXACT_SIZES.keys()
+    unparsed = {r['tag'] for r in rows if r['tag'] not in known or r.get('unsupported_layout')}
     return dict(offset=start, bytes=size, sha256=digest(block), entries=rows,
                 linked_command_ids=[r['id'] for r in commands if r['linked']],
                 unlinked_command_ids=[r['id'] for r in commands if not r['linked']],
                 other_c009_paths=[r['path'] for r in commands if r['tag'] == 'C009' and r['path'] != name],
-                unparsed_tags=sorted({r['tag'] for r in rows if r['tag'] not in MIN_SIZES}))
+                unparsed_tags=sorted(unparsed))
 
 
 def inspect(path, *, xat=None, havok_xml=None, skeleton=None):
