@@ -13,7 +13,10 @@ import struct
 import sys
 import xml.etree.ElementTree as ET
 
-from compare_havok_skeletons import read_skeleton
+if __package__:
+    from .compare_havok_skeletons import read_skeleton
+else:
+    from compare_havok_skeletons import read_skeleton
 
 
 def inspect(path, skeleton=None):
@@ -76,6 +79,7 @@ def inspect(path, skeleton=None):
             assigned.add(i)
             memberships[i].append(dict(number=number, id=layer_id))
     section_end = max([table_end] + [end for _, end in ranges])
+    invalid = sorted(i for i in assigned if i < 0 or (names is not None and i >= len(names)))
     report = dict(path=Path(path).name, bytes=len(data),
                   sha256=hashlib.sha256(data).hexdigest(),
                   version1=f'0x{version1:04x}', version2=f'0x{version2:04x}',
@@ -85,16 +89,37 @@ def inspect(path, skeleton=None):
                   havok_payload_bytes=len(data) - havok_offset,
                   havok_payload_sha256=hashlib.sha256(data[havok_offset:]).hexdigest(),
                   layer_count=count, layers=layers,
+                  invalid_indices=invalid,
+                  index_range_pass=False if invalid else (True if names is not None else None),
                   overlapping_memberships=[dict(index=i, layers=ms) for i, ms in sorted(memberships.items()) if len(ms) > 1],
                   structural_parse_pass=True,
                   scope='Read-only SKLB layer structure; membership semantics and game playback are not validated')
     if names is not None:
         missing = sorted(set(range(len(names))) - assigned)
         report.update(skeleton_xml=skeleton['path'], skeleton_bones=len(names),
-                      skeleton_index=skeleton['skeleton_index'], skeleton_id=skeleton['skeleton_id'],
-                      selection=skeleton['selection'],
+                      skeleton_index=skeleton.get('skeleton_index'), skeleton_id=skeleton.get('skeleton_id'),
+                      selection=skeleton.get('selection'),
                       unassigned_indices=missing, unassigned_names=[names[i] for i in missing])
     return report
+
+
+def compare_memberships(reference, candidate):
+    """Compare the layer IDs of each named bone, independently of storage order."""
+    def memberships(report):
+        if report['index_range_pass'] is not True:
+            raise ValueError('Comparing layer membership requires in-range indices in both skeletons')
+        layers = report['layers']
+        if len(set(layer['id'] for layer in layers)) != len(layers):
+            raise ValueError('Duplicate layer IDs make a comparison by ID ambiguous')
+        result = {name: [] for name in report['unassigned_names']}
+        for layer in layers:
+            for name in set(layer['bone_names']):
+                result.setdefault(name, []).append(layer['id'])
+        return {name: sorted(ids) for name, ids in result.items()}
+
+    before, after = memberships(reference), memberships(candidate)
+    return [dict(name=name, reference=before.get(name), candidate=after.get(name))
+            for name in sorted(before.keys() | after.keys()) if before.get(name) != after.get(name)]
 
 
 def main():
@@ -102,37 +127,60 @@ def main():
     parser.add_argument('sklb', type=Path)
     parser.add_argument('--skeleton-xml', type=Path)
     parser.add_argument('--skeleton-index', type=int, help='Zero-based XML skeleton object index')
+    parser.add_argument('--strict-indices', action='store_true',
+                        help='Exit 1 if a member index is outside the selected skeleton')
+    parser.add_argument('--reference-sklb', type=Path, help='Previous SKLB for comparison by bone name')
+    parser.add_argument('--reference-xml', type=Path, help='XAT XML for the previous SKLB')
+    parser.add_argument('--reference-index', type=int, help='XML skeleton object index in the reference')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
-    if args.skeleton_index is not None and not args.skeleton_xml:
-        parser.error('--skeleton-index requires --skeleton-xml')
+    if (args.skeleton_index is not None or args.strict_indices) and not args.skeleton_xml:
+        parser.error('--skeleton-index and --strict-indices require --skeleton-xml')
+    if args.reference_sklb or args.reference_xml or args.reference_index is not None:
+        if not (args.reference_sklb and args.reference_xml and args.skeleton_xml):
+            parser.error('comparison requires --skeleton-xml, --reference-sklb and --reference-xml')
     try:
-        inputs = {args.sklb.resolve()}
-        if args.skeleton_xml:
-            inputs.add(args.skeleton_xml.resolve())
+        inputs = {p.resolve() for p in (args.sklb, args.skeleton_xml, args.reference_sklb,
+                                        args.reference_xml) if p}
         if args.output and args.output.resolve() in inputs:
             raise ValueError('Report must not overwrite an input')
         skeleton = read_skeleton(args.skeleton_xml, args.skeleton_index) if args.skeleton_xml else None
         report = inspect(args.sklb, skeleton)
+        if args.reference_sklb:
+            original = read_skeleton(args.reference_xml, args.reference_index)
+            reference = inspect(args.reference_sklb, original)
+            report['reference'] = reference
+            if reference['index_range_pass'] and report['index_range_pass']:
+                report['membership_changes'] = compare_memberships(reference, report)
+            else:
+                report['membership_changes'] = None
         if args.output:
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding='utf-8')
         summary = {k: report[k] for k in ['path', 'version2', 'layer_offset', 'havok_offset',
-                                        'havok_payload_sha256', 'structural_parse_pass']}
-        summary['layers'] = [dict(id=l['id'], count=l['count'],
-                                 min_index=min(l['bone_indices'], default=None),
-                                 max_index=max(l['bone_indices'], default=None),
-                                 duplicate_indices=l['duplicate_indices']) for l in report['layers']]
+                                        'havok_payload_sha256', 'structural_parse_pass',
+                                        'index_range_pass', 'invalid_indices']}
+        summary['layers'] = [dict(id=layer['id'], count=layer['count'],
+                                  min_index=min(layer['bone_indices'], default=None),
+                                  max_index=max(layer['bone_indices'], default=None),
+                                  duplicate_indices=layer['duplicate_indices']) for layer in report['layers']]
         if skeleton:
             summary.update(skeleton_bones=report['skeleton_bones'],
                            skeleton_index=report['skeleton_index'], skeleton_id=report['skeleton_id'],
                            selection=report['selection'],
                            unassigned_count=len(report['unassigned_indices']),
                            unassigned_name_examples=report['unassigned_names'][:20],
-                           out_of_range_indices=sorted({i for l in report['layers'] for i in l['out_of_range_indices']}))
+                           out_of_range_indices=report['invalid_indices'])
+        if args.reference_sklb:
+            changes = report['membership_changes']
+            summary.update(reference_invalid_indices=reference['invalid_indices'],
+                           membership_change_count=len(changes) if changes is not None else None,
+                           membership_change_examples=changes[:20] if changes is not None else None)
         if args.output:
             summary['report'] = args.output.name
         print(json.dumps(summary, ensure_ascii=True, indent=2))
+        if args.strict_indices and (report['invalid_indices'] or summary.get('reference_invalid_indices')):
+            return 1
         return 0
     except OSError as error:
         filename = Path(error.filename).name if error.filename else "input file"

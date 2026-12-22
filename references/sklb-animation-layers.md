@@ -40,6 +40,16 @@ python scripts/inspect_sklb_layers.py private/target.sklb --skeleton-xml private
 
 输出层 ID、成员索引／骨名、重复及跨层重叠、未登记骨、越界索引和 Havok 载荷指纹。带映射器的 XML 中第一个骨架可能是映射来源。先查报告的 `selection`、`skeleton_id` 与骨数，必要时按[骨架选择规则](handoff.md#xat-转换后的骨架比对)指定 `--skeleton-index`。没有 XML 时不猜骨数或骨名。未登记、重复或跨层重叠需按本目标分层解释。
 
+骨序变更后，将新旧 SKLB 分别配上各自的 XML，再按骨名比较层 ID。这样可以发现索引仍在范围内、实际指向的骨却变了的情况。
+
+```text
+python scripts/inspect_sklb_layers.py private/target.sklb --skeleton-xml private/target.xml --reference-sklb private/original.sklb --reference-xml private/original.xml --strict-indices --output private/layer-diff.json
+```
+
+- `membership_changes` 中每根骨的 `null` 表示那一侧没有这根骨，`[]` 表示骨存在但没有登记到任何层。层差异供核查，不自动判错。若层 ID 重复，改为分别检查两份完整报告。
+- `structural_parse_pass` 只表示读出了层结构。`index_range_pass` 在发现非法索引时为 `false`，缺骨数且未见负数时为 `null`。任一侧越界时跳过按名对比，整个 `membership_changes` 为 `null`。
+- 默认读出报告即返回 `0`。批量检查可加 `--strict-indices`，需要配套 XML，任一侧越界仍写报告并返回 `1`。解析失败也返回 `1`，参数错误返回 `2`。
+
 ## 二进制读取与最小修改边界
 
 支持的格式使用 little-endian。文件 magic 的磁盘字节为 `blks`，层 magic 的磁盘字节为 `hpla`。按头中实际版本和偏移定位数据，再检查边界及 magic。
