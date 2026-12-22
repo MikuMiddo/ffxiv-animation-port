@@ -38,7 +38,7 @@
 python scripts/inspect_sklb_layers.py private/target.sklb --skeleton-xml private/target-skeleton.xml --output private/sklb-layers.json
 ```
 
-输出层 ID、成员索引／骨名、重复及跨层重叠、未登记骨、越界索引和 Havok 载荷指纹。结构可解析不等于语义正确；未登记、重复或跨层重叠需按本目标分层解释。没有 XML 时不猜骨数或骨名，也不能据此声称覆盖完整。
+输出层 ID、成员索引／骨名、重复及跨层重叠、未登记骨、越界索引和 Havok 载荷指纹。带映射器的 XML 中第一个骨架可能是映射来源。先查报告的 `selection`、`skeleton_id` 与骨数，必要时按[骨架选择规则](handoff.md#xat-转换后的骨架比对)指定 `--skeleton-index`。没有 XML 时不猜骨数或骨名。未登记、重复或跨层重叠需按本目标分层解释。
 
 ## 二进制读取与最小修改边界
 

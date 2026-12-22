@@ -91,6 +91,8 @@ def inspect(path, skeleton=None):
     if names is not None:
         missing = sorted(set(range(len(names))) - assigned)
         report.update(skeleton_xml=skeleton['path'], skeleton_bones=len(names),
+                      skeleton_index=skeleton['skeleton_index'], skeleton_id=skeleton['skeleton_id'],
+                      selection=skeleton['selection'],
                       unassigned_indices=missing, unassigned_names=[names[i] for i in missing])
     return report
 
@@ -99,9 +101,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('sklb', type=Path)
     parser.add_argument('--skeleton-xml', type=Path)
-    parser.add_argument('--skeleton-index', type=int)
+    parser.add_argument('--skeleton-index', type=int, help='Zero-based XML skeleton object index')
     parser.add_argument('--output', type=Path)
     args = parser.parse_args()
+    if args.skeleton_index is not None and not args.skeleton_xml:
+        parser.error('--skeleton-index requires --skeleton-xml')
     try:
         inputs = {args.sklb.resolve()}
         if args.skeleton_xml:
@@ -121,6 +125,8 @@ def main():
                                  duplicate_indices=l['duplicate_indices']) for l in report['layers']]
         if skeleton:
             summary.update(skeleton_bones=report['skeleton_bones'],
+                           skeleton_index=report['skeleton_index'], skeleton_id=report['skeleton_id'],
+                           selection=report['selection'],
                            unassigned_count=len(report['unassigned_indices']),
                            unassigned_name_examples=report['unassigned_names'][:20],
                            out_of_range_indices=sorted({i for l in report['layers'] for i in l['out_of_range_indices']}))

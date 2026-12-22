@@ -31,21 +31,51 @@ def vector(element):
             "scale": values[8:11]}
 
 
-def read_skeleton(path, index):
-    display_path = Path(path).name
-    document = ET.parse(path).getroot()
+def select_skeleton(document, index, display_path):
+    """Keep explicit indices in XML order, including skeletons used only by mappers."""
     skeletons = [x for x in document.iter("object") if x.get("type") == "hkaSkeleton"]
     if not skeletons:
         raise ValueError(f"{display_path}: no hkaSkeleton in XAT tagfile XML; convert HKX to XML first")
-    if index is None and len(skeletons) != 1:
-        raise ValueError(f"{display_path}: {len(skeletons)} skeletons; select --skeleton-index")
-    selected = 0 if index is None else index
-    if not 0 <= selected < len(skeletons):
-        raise ValueError(f"{display_path}: skeleton index out of range")
-    skeleton = skeletons[selected]
-    names = [(member(x, "name").text or "") for x in member(skeleton, "bones")]
-    parents = [int(x) for x in (member(skeleton, "parentIndices").text or "").split()]
-    poses = [vector(x) for x in member(skeleton, "referencePose")]
+    if index is not None:
+        if not 0 <= index < len(skeletons):
+            raise ValueError(f"{display_path}: skeleton index out of range")
+        return index, skeletons[index], "explicit"
+
+    containers = [x for x in document.iter("object") if x.get("type") == "hkaAnimationContainer"]
+    if not containers and len(skeletons) == 1:
+        return 0, skeletons[0], "single_object"
+    if len(containers) == 1:
+        # A mapper may introduce several other hkaSkeleton objects before the real one.
+        refs = member(containers[0], "skeletons")
+        check_size(refs, len(refs))
+        if len(refs) == 1 and refs[0].tag == "ref":
+            target = (refs[0].text or "").strip()
+            matches = [i for i, s in enumerate(skeletons) if target and s.get("id") == target]
+            if len(matches) != 1:
+                raise ValueError(f"{display_path}: invalid skeleton reference {target!r}")
+            return matches[0], skeletons[matches[0]], "container"
+    choices = ", ".join(f"{i}={s.get('id', '?')}" for i, s in enumerate(skeletons))
+    raise ValueError(f"{display_path}: select a skeleton by XML index ({choices}) with --skeleton-index")
+
+
+def check_size(array, actual):
+    declared = array.get("size")
+    if declared is not None and int(declared) != actual:
+        raise ValueError(f"{array.get('name')}: size {declared} does not match {actual} entries")
+
+
+def read_skeleton(path, index=None):
+    display_path = Path(path).name
+    selected, skeleton, selection = select_skeleton(ET.parse(path).getroot(), index, display_path)
+    bones = member(skeleton, "bones")
+    parent_indices = member(skeleton, "parentIndices")
+    reference_pose = member(skeleton, "referencePose")
+    names = [(member(x, "name").text or "") for x in bones]
+    parents = [int(x) for x in (parent_indices.text or "").split()]
+    check_size(bones, len(names))
+    check_size(parent_indices, len(parents))
+    check_size(reference_pose, len(reference_pose))
+    poses = [vector(x) for x in reference_pose]
     if not names or len(names) != len(parents) or len(names) != len(poses):
         raise ValueError(f"{display_path}: mismatched or empty bones, parents, referencePose")
     if any(not n for n in names) or len(set(names)) != len(names):
@@ -66,7 +96,8 @@ def read_skeleton(path, index):
         norm = math.sqrt(sum(x*x for x in pose["quaternion_xyzw"]))
         if norm < 1e-10:
             raise ValueError(f"{display_path}: zero quaternion for {name}")
-    return {"path": Path(path).name, "skeleton_index": selected,
+    return {"path": display_path, "skeleton_index": selected,
+            "skeleton_id": skeleton.get("id"), "selection": selection,
             "names": names, "parents": parents, "poses": poses}
 
 
@@ -74,7 +105,8 @@ def compare(reference, candidate, allow_extra=False, tolerance=1e-5):
     a, b = reference, candidate
     lookup = {n: i for i, n in enumerate(b["names"])}
     missing = [n for n in a["names"] if n not in lookup]
-    added = [n for n in b["names"] if n not in set(a["names"])]
+    reference_names = set(a["names"])
+    added = [n for n in b["names"] if n not in reference_names]
     order_pass = (b["names"][:len(a["names"])] == a["names"]
                   and (allow_extra or len(a["names"]) == len(b["names"])))
     index_changes, hierarchy_changes, changes = [], [], []
@@ -109,6 +141,8 @@ def compare(reference, candidate, allow_extra=False, tolerance=1e-5):
     pose_pass = not missing and not changes
     return {
         "reference": a["path"], "candidate": b["path"], "allow_extra": allow_extra,
+        "skeletons": {side: {k: sk.get(k) for k in ("skeleton_index", "skeleton_id", "selection")}
+                      for side, sk in (("reference", a), ("candidate", b))},
         "tolerance": tolerance, "reference_bones": len(a["names"]),
         "candidate_bones": len(b["names"]), "missing_bones": missing, "added_bones": added,
         "index_changes": index_changes, "hierarchy_changes": hierarchy_changes,
@@ -123,7 +157,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("reference")
     parser.add_argument("candidate")
-    parser.add_argument("--skeleton-index", type=int)
+    parser.add_argument("--skeleton-index", type=int, help="Zero-based XML skeleton object index for both files")
+    parser.add_argument("--reference-index", type=int, help="XML skeleton object index in the reference")
+    parser.add_argument("--candidate-index", type=int, help="XML skeleton object index in the candidate")
     parser.add_argument("--allow-extra", action="store_true",
                         help="Allow new bones appended after the unchanged reference prefix")
     parser.add_argument("--tolerance", type=float, default=1e-5,
@@ -132,16 +168,20 @@ def main():
     args = parser.parse_args()
     if args.tolerance < 0 or not math.isfinite(args.tolerance):
         parser.error("--tolerance must be finite and non-negative")
+    if args.skeleton_index is not None:
+        if args.reference_index is not None or args.candidate_index is not None:
+            parser.error("use --skeleton-index or per-file indices, not both")
+        args.reference_index = args.candidate_index = args.skeleton_index
     try:
-        report = compare(read_skeleton(args.reference, args.skeleton_index),
-                         read_skeleton(args.candidate, args.skeleton_index),
+        report = compare(read_skeleton(args.reference, args.reference_index),
+                         read_skeleton(args.candidate, args.candidate_index),
                          args.allow_extra, args.tolerance)
         if args.output:
             if args.output.resolve() in {Path(args.reference).resolve(), Path(args.candidate).resolve()}:
                 raise ValueError("Output must not overwrite either input")
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, ensure_ascii=False, indent=2), encoding="utf-8")
-        print(json.dumps({k: report[k] for k in ("pass", "name_order_pass", "hierarchy_pass",
+        print(json.dumps({k: report[k] for k in ("pass", "skeletons", "name_order_pass", "hierarchy_pass",
                          "reference_pose_pass", "max_abs_errors", "missing_bones", "added_bones")},
                          ensure_ascii=True, indent=2))
         return 0 if report["pass"] else 1

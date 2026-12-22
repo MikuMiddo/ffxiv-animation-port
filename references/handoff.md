@@ -108,7 +108,8 @@ python "scripts/compare_havok_skeletons.py" "private/reference.xml" "private/can
 
 - 动画任务要求最终骨架不变时，默认模式要求骨名、顺序、父子和局部参考 T/Q/S 全部一致。
 - 准备“保留原生骨 + 新增自定义骨”的骨架时，可加 `--allow-extra`：原生骨必须原顺序在前，并保留其父子/参考姿态，新骨可以追加。这比 Preserve Compatibility 的**仅骨名/骨序**判据更严格。
-- 多骨架 XML 需 `--skeleton-index`，默认单骨架时自动选择。
+- XML 中可能还含骨架映射器用的参考骨架。默认跟随唯一 `hkaAnimationContainer.skeletons` 的唯一引用，核对报告中的对象 ID、索引和骨数。没有容器时只自动选唯一骨架。引用损坏先查 XML 来源，多个候选时按用途选择。
+- `--skeleton-index` 沿用 **XML 中全部 `hkaSkeleton` 对象从 0 开始的出现顺序**，与 XAT 容器槽号、`#0004` 等对象 ID 分开。两边位置不同可用 `--reference-index 0 --candidate-index 1`，也可只指定一边，另一边自动解析。两种参数形式不能混用。
 - `--tolerance` 默认 `1e-5`，是当前 XML 单位下各分量的绝对误差；按实际比例和精度解释，不能据此断言任意大小模型都无可见误差。
 - 四元数 q 与 −q 等价，脚本不会把符号翻转算作旋转错误。
 - 退出码 `0` 为所选判据通过，`1` 为可读但有差异，`2` 为解析/参数失败。差异是证据；在用户有意编辑的骨上出现差异，不自动等于错误。
