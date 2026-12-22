@@ -23,6 +23,7 @@ description: Retarget FBX, Unity/VRChat or MMD VMD motion to FFXIV (FF14) charac
 | 裙摆、尾巴、头发、链条等需要离线解算并烘焙 | [二级运动与碰撞](references/secondary-motion.md)；先定主动作和最终时长 |
 | 制作／修改完整 PAP，保留声音、表情、脚步或延长动作 | [PAP 组装](references/pap-authoring.md)与[原生事件和时间](references/events-and-timing.md) |
 | 身体动作正常，声音、表情或特效消失 | [逐槽对比时间轴](references/events-and-timing.md#逐槽对比时间轴)，再检查事件引用的外部资源与实际播放状态 |
+| 入场被截、循环跳动、第二轮丢表情或眼球偏移 | [入场、循环与面部叠加](references/emote-transitions.md)，核对实际过渡、播放窗口和叠加后的姿态 |
 | 同一动作适配多个种族、体型、性别或骨架；补齐工作区 | [多目标复用与交付](references/multi-target-and-delivery.md) |
 | PAP 导入／替换后崩溃 | [索引与容器检查](references/pap-authoring.md#动作复用与索引越界崩溃)；先查实际应用文件与原版布局 |
 | 工具预览全动、游戏只有部分骨链动 | [SKLB 动画层](references/sklb-animation-layers.md)；同时查 PAP 绑定和外层 `hpla` |

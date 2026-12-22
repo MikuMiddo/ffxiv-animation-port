@@ -56,6 +56,8 @@ python scripts/inspect_pap.py private/edited.pap --reference private/original.pa
 
 主动画段可能由 `C009` 等命令表达，需检查实际模板的所有演员和段。分别核对开始时间、持续长度和总结束时间。结合字段定义及对照样本确认 `TMDH` 内待改字段的语义。[角色动作诊断](case-character-motion.md) · [武器 PAP](weapon-pap-cases.md)
 
+动作有入场、待机循环或独立面部库时，按[过渡与面部叠加](emote-transitions.md)核对两轮播放、退出及每层的生效区间。
+
 ## 秒、采样与帧时间
 
 记录源范围、求值采样率、导出率、转换器实际采样率与时钟单位，不将 Blender fps 当作所有下游帧率。对于从 0 开始、等间隔且包含准确两端的采样，`N` 个点只有 `N−1` 个间隔，时长为 `(N−1)/f`。非整帧结束点按实际工具规则保留或明确对齐；不要多添一帧改变节奏。
