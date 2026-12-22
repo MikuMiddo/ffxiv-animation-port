@@ -4,7 +4,6 @@ import argparse
 import json
 import math
 from pathlib import Path
-import re
 import struct
 import sys
 import xml.etree.ElementTree as ET
@@ -17,16 +16,21 @@ def member(element, name):
     return result
 
 
-def vector(element):
-    text = " ".join(element.itertext())
-    encoded = re.findall(r"\bx([0-9a-fA-F]{8})\b", text)
-    if encoded:
-        values = [struct.unpack(">f", bytes.fromhex(x))[0] for x in encoded]
+def real(token):
+    if token.startswith('x') and len(token) == 9:
+        value = struct.unpack('>f', bytes.fromhex(token[1:]))[0]
     else:
-        values = [float(x) for x in re.findall(
-            r"[-+]?(?:\d+\.?\d*|\.\d+)(?:[eE][-+]?\d+)?", text)]
-    if len(values) != 12 or not all(math.isfinite(x) for x in values):
-        raise ValueError("Expected one finite vec12 reference-pose entry")
+        value = float(token)
+    if not math.isfinite(value):
+        raise ValueError("Non-finite Havok real")
+    return value
+
+
+def vector(element):
+    text = " ".join(element.itertext()).translate(str.maketrans("(),", "   "))
+    values = [real(token) for token in text.split()]
+    if len(values) != 12:
+        raise ValueError("Expected one finite vec12 entry")
     return {"translation": values[:3], "quaternion_xyzw": values[4:8],
             "scale": values[8:11]}
 

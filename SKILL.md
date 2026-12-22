@@ -62,7 +62,7 @@ description: Retarget skeletal animation from FBX, Unity/VRC or other supported 
 - `scripts/inspect_fbx_raw.py`：原始 FBX 元数据、节点属性、绑定和动画通道清单；不是姿态求值器。
 - `scripts/compare_havok_skeletons.py`：XAT tag XML 的骨名、索引、父级及参考 T/Q/S；不验证蒙皮。
 - `scripts/inspect_sklb_layers.py`：SKLB 外层 `hpla` 与实际骨号覆盖；不替代目标动画层语义。
-- `scripts/inspect_pap.py` 逐槽读取 PAP 的 info 和内嵌时间轴，按[事件引用](references/events-and-timing.md#逐槽对比时间轴)核对改动前后的挂接。
+- `scripts/inspect_pap.py` 可逐槽[比较事件引用](references/events-and-timing.md#逐槽对比时间轴)，配合 XAT [回读实际载荷](references/pap-authoring.md#回读实际载荷)，核对索引、绑定和未压缩采样。
 
 用法与限制见[交接](references/handoff.md)和[动画层](references/sklb-animation-layers.md)。工具缺失时保留输入并完成可执行的部分，不把普通转换扩成无关环境改造。
 

@@ -7,7 +7,16 @@ import json
 import math
 from pathlib import Path
 import struct
+import subprocess
 import sys
+import xml.etree.ElementTree as ET
+
+if __package__:
+    from . import havok_animation
+    from .compare_havok_skeletons import read_skeleton
+else:
+    import havok_animation
+    from compare_havok_skeletons import read_skeleton
 
 
 HEADER = struct.Struct('<4sIhhBBiii')
@@ -125,7 +134,7 @@ def read_timeline(data, start, name):
                 unparsed_tags=sorted({r['tag'] for r in rows if r['tag'] not in MIN_SIZES}))
 
 
-def inspect(path):
+def inspect(path, *, xat=None, havok_xml=None, skeleton=None):
     path = Path(path)
     data = path.read_bytes()
     if len(data) < HEADER.size or data[:4] != b'pap ':
@@ -152,11 +161,21 @@ def inspect(path):
         cursor += block['bytes']
     if len(data) - cursor > 3 or any(data[cursor:]):
         raise ValueError('unexpected data after the last TMLB, check the PAP layout')
-    return dict(path=path.name, sha256=digest(data), version=f'0x{version:08x}',
-                model_id=model, skeleton_type=kind, variant=variant, info_offset=info,
-                havok_offset=havok, timeline_offset=timeline, slot_count=count, slots=slots,
-                prefix_sha256=digest(data[:timeline]), havok_section_sha256=digest(data[havok:timeline]),
-                scope='Info and embedded TMLB links only. Havok payload, event execution and playback unverified.')
+    report = dict(path=path.name, sha256=digest(data), version=f'0x{version:08x}',
+                  model_id=model, skeleton_type=kind, variant=variant, info_offset=info,
+                  havok_offset=havok, timeline_offset=timeline, slot_count=count, slots=slots,
+                  prefix_sha256=digest(data[:timeline]), havok_section_sha256=digest(data[havok:timeline]),
+                  scope='Info and embedded TMLB links. Event execution and playback unverified.')
+    if xat:
+        payload = havok_animation.inspect_payload(xat, data[havok:timeline], slots, skeleton)
+        report['havok'] = dict(payload, source='XAT readback of this PAP')
+    elif havok_xml:
+        payload = havok_animation.inspect_xml(havok_xml, slots, skeleton)
+        report['havok'] = dict(payload, source=Path(havok_xml).name,
+                               provenance='External XML, correspondence to PAP unverified')
+    else:
+        report['havok'] = None
+    return report
 
 
 def changes(reference, candidate):
@@ -192,27 +211,45 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('pap', type=Path)
     parser.add_argument('--reference', type=Path, help='Original PAP to compare by info slot')
+    source = parser.add_mutually_exclusive_group()
+    source.add_argument('--xat', type=Path, help='Trusted XATHavokInterop executable for direct payload readback')
+    source.add_argument('--havok-xml', type=Path, help='Existing XAT animation XML for the candidate PAP')
+    parser.add_argument('--skeleton-xml', type=Path, help='XAT XML of the matching target skeleton')
+    parser.add_argument('--skeleton-index', type=int, help='Zero-based skeleton object index in the skeleton XML')
     parser.add_argument('--output', type=Path, help='Save full JSON, including event IDs and reference lists')
     args = parser.parse_args()
+    if args.skeleton_index is not None and not args.skeleton_xml:
+        parser.error('--skeleton-index requires --skeleton-xml')
+    if args.skeleton_xml and not (args.xat or args.havok_xml):
+        parser.error('--skeleton-xml requires --xat or --havok-xml')
     try:
-        report = inspect(args.pap)
+        skeleton = read_skeleton(args.skeleton_xml, args.skeleton_index) if args.skeleton_xml else None
+        report = inspect(args.pap, xat=args.xat, havok_xml=args.havok_xml, skeleton=skeleton)
+        payload = report['havok']
         if args.reference:
             report['comparison'] = changes(inspect(args.reference), report)
         if args.output:
-            for path in (args.pap, args.reference):
+            for path in (args.pap, args.reference, args.xat, args.havok_xml, args.skeleton_xml):
                 if path and args.output.exists() and args.output.samefile(path):
                     raise ValueError('Report must not overwrite an input')
             args.output.parent.mkdir(parents=True, exist_ok=True)
             args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False, allow_nan=False), encoding='utf-8')
             for slot in report['slots']:
                 del slot['timeline']['entries']
+            if payload:
+                payload['transform_clips_checked'] = sum(a['transform_samples_checked']
+                                                         for a in payload['animations'].values())
+                for key in ('animations', 'bindings', 'animation_ids', 'resolved_slots'):
+                    del payload[key]
             report['report'] = args.output.name
         print(json.dumps(report, indent=2, allow_nan=False))
-        return 0
+        return 1 if payload and payload['errors'] else 0
+    except subprocess.TimeoutExpired:
+        print('ERROR: XAT readback timed out.', file=sys.stderr)
     except OSError as error:
         filename = Path(error.filename).name if error.filename else 'input file'
         print(f'ERROR: Could not read or write {filename} ({type(error).__name__}).', file=sys.stderr)
-    except (ValueError, struct.error) as error:
+    except (ValueError, struct.error, ET.ParseError) as error:
         print(f'ERROR: {error}', file=sys.stderr)
     return 2
 

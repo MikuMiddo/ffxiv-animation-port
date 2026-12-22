@@ -20,7 +20,7 @@ The skill includes focused references and read-only diagnostics for these workfl
 - `scripts/inspect_fbx_raw.py` lists raw FBX metadata, model nodes, skin bindings, and animation channels. It does not evaluate poses.
 - `scripts/compare_havok_skeletons.py` compares bone names, order, hierarchy, and reference transforms in XAT tag XML.
 - `scripts/inspect_sklb_layers.py` checks SKLB `hpla` layer indices and compares layer membership by bone name.
-- `scripts/inspect_pap.py` lists PAP slots and embedded events. [Compare against the original](references/events-and-timing.md#逐槽对比时间轴) to locate disconnected sound or face tracks.
+- `scripts/inspect_pap.py` lists PAP slots and embedded events. [Compare against the original](references/events-and-timing.md#逐槽对比时间轴) to locate disconnected tracks. [Optional XAT readback](references/pap-authoring.md#回读实际载荷) checks animation references, explicit bindings and uncompressed transform samples.
 
 ## Install
 
